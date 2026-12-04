@@ -11,6 +11,38 @@ const fa = require('./persian');
 const GREY = '#c8c8c8';
 const FONT = path.join(__dirname, 'fonts', 'fa-guide-subset.ttf');
 
+// Right-to-left text drawn word by word, so punctuation lands where a Persian reader expects it:
+// sentence punctuation sits at the LEFT end of its word, brackets and «» are mirrored, and
+// Latin words/digits keep their own left-to-right order. `at` is the right edge (or left edge
+// with align 'left'). Never wraps: callers keep every line short.
+const OPEN = '«([', CLOSE = '»)].،؛؟:!؟"';
+const MIRROR = { '(': ')', ')': '(', '[': ']', ']': '[', '«': '»', '»': '«' };
+function rtlTokens(text) {
+  const out = [];
+  text.split(' ').filter(Boolean).forEach((word, i) => {
+    if (i) out.push({ t: ' ', space: true });
+    let lead = '', trail = '', core = word;
+    while (core && OPEN.includes(core[0])) { lead += core[0]; core = core.slice(1); }
+    while (core && CLOSE.includes(core[core.length - 1])) { trail = core[core.length - 1] + trail; core = core.slice(0, -1); }
+    // logical order: lead brackets, the word, trailing punctuation
+    for (const c of lead) out.push({ t: MIRROR[c] || c });
+    if (core) out.push({ t: core });
+    for (const c of trail) out.push({ t: MIRROR[c] || c });
+  });
+  return out;
+}
+function rtlText(doc, text, at, y, { align = 'right' } = {}) {
+  const toks = rtlTokens(text);
+  const widths = toks.map((k) => doc.widthOfString(k.t));
+  const total = widths.reduce((a, b) => a + b, 0);
+  let x = align === 'right' ? at : at + total; // x = right edge of the next token
+  toks.forEach((k, i) => {
+    x -= widths[i];
+    if (!k.space) doc.text(k.t, x, y, { lineBreak: false });
+  });
+  return total;
+}
+
 const toFaDigits = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 
 // What to print as the reference glyph of a key.
@@ -41,18 +73,18 @@ function generateFaTemplate(out, { charset = 'persian' } = {}) {
 
   for (let page = 0; page < pages; page++) {
     if (page) doc.addPage();
-    doc.font('fa').fontSize(15).fillColor('#999')
-      .text(`دست‌خط من - صفحه ${toFaDigits(page + 1)} از ${toFaDigits(pages)}`, S.margin, S.margin, { width: gridW, align: 'right', features: ['rlig'] });
-    // pdfkit has no bidi: keep every instruction to one short, non-wrapping line
+    doc.font('fa').fontSize(15).fillColor('#999');
+    rtlText(doc, `دست‌خط من، صفحهٔ ${toFaDigits(page + 1)} از ${toFaDigits(pages)}`, S.margin + gridW, S.margin);
+    // short, single-line instructions (formal-but-human, است not می‌باشد)
     const tips = [
-      'با خودکار تیره و ضخیم بنویسید؛ هر شکل در خانهٔ خودش.',
-      'حرف روی خط پایینِ توپر بنشیند و الف (و رقم و حرف بزرگ لاتین) به خط بالا برسد.',
-      'کشیدگی اتصال را دقیقاً تا علامت کوچک کنار خانه ببرید.',
+      'با خودکار تیره و ضخیم بنویسید و هر شکل را فقط در خانهٔ خودش جا بدهید.',
+      'حرف روی خط پایینِ توپر بنشیند و الف، رقم و حرف بزرگ لاتین به خط بالا برسند.',
+      'کشیدگی اتصال را دقیقاً تا علامت کوچک کنار خانه ببرید، نه بیشتر.',
       'حروف «بی‌نقطه» را بدون نقطه بنویسید؛ نقطه‌ها جداگانه گرفته می‌شوند.',
       'از هر صفحه یک عکس مستقیم و روشن بگیرید.',
     ];
     doc.fontSize(8).fillColor('#aaa');
-    tips.forEach((t, n) => doc.text(t, S.margin, S.margin + 22 + n * 9.5, { width: gridW, align: 'right', lineBreak: false }));
+    tips.forEach((t, n) => rtlText(doc, t, S.margin + gridW, S.margin + 22 + n * 11));
     keys.slice(page * PER, (page + 1) * PER).forEach((key, i) => {
       const col = S.cols - 1 - (i % S.cols), row = Math.floor(i / S.cols);
       const x = S.margin + col * cw, y = S.margin + S.header + row * ch;
@@ -85,16 +117,19 @@ function generateFaTemplate(out, { charset = 'persian' } = {}) {
         doc.moveTo(x + w / 2 - 30, bodyY).lineTo(x + w / 2 + 30, bodyY).lineWidth(1.4).stroke(GREY);
         const dy0 = up ? bodyY - 14 : bodyY + 14, dxc = x + w / 2;
         for (const [dx, dy] of spots) doc.circle(dxc + dx * 1.6, dy0 + dy * 1.6, r).fill(GREY);
-        doc.font('fa').fontSize(7.5).fillColor(GREY).text(fa.DOT_FA[key], x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
+        doc.font('fa').fontSize(7.5).fillColor(GREY);
+        rtlText(doc, fa.DOT_FA[key], x + 4, y + 3, { align: 'left' });
       } else {
         doc.font('fa').fontSize(12).fillColor(GREY).text(guideGlyph(key), x + 4, y + 3, { width: w - 8, align: 'right', lineBreak: false });
         if (fa.isLetter(chr) || fa.LAM_ALEF[chr] || fa.isSkel(chr)) {
-          doc.fontSize(7.5).text(fa.FORM_FA[form], x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
-          if (fa.isSkel(chr)) doc.text('بی‌نقطه', x + 36, y + 3, { width: 60, align: 'left', lineBreak: false });
+          doc.fontSize(7.5);
+          rtlText(doc, fa.FORM_FA[form] + (fa.isSkel(chr) ? '، بی‌نقطه' : ''), x + 4, y + 3, { align: 'left' });
         } else if (MARK_FA[chr]) {
-          doc.fontSize(7.5).text(MARK_FA[chr], x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
+          doc.fontSize(7.5);
+          rtlText(doc, MARK_FA[chr], x + 4, y + 3, { align: 'left' });
         } else if (chr === 'ء') {
-          doc.fontSize(7.5).text('همزه', x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
+          doc.fontSize(7.5);
+          rtlText(doc, 'همزه', x + 4, y + 3, { align: 'left' });
         }
       }
     });

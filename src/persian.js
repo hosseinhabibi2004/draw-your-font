@@ -28,9 +28,9 @@ const BELOW_MARKS = [...'ٍِ'];
 const DOT_KEYS = ['dot:1:up', 'dot:1:down', 'dot:2:up', 'dot:2:down', 'dot:3:up', 'dot:3:down'];
 const DOT_ANY = [...DOT_KEYS, 'dot:1', 'dot:2', 'dot:3'];
 const DOT_FA = {
-  'dot:1:up': 'یک نقطه · بالای حرف', 'dot:1:down': 'یک نقطه · پایین حرف',
-  'dot:2:up': 'دو نقطه · بالای حرف', 'dot:2:down': 'دو نقطه · پایین حرف',
-  'dot:3:up': 'سه نقطه · بالای حرف', 'dot:3:down': 'سه نقطه · پایین حرف',
+  'dot:1:up': 'یک نقطه، بالای حرف', 'dot:1:down': 'یک نقطه، پایین حرف',
+  'dot:2:up': 'دو نقطه، بالای حرف', 'dot:2:down': 'دو نقطه، پایین حرف',
+  'dot:3:up': 'سه نقطه، بالای حرف', 'dot:3:down': 'سه نقطه، پایین حرف',
 };
 const A4F = ['isol', 'init', 'medi', 'fina'], AF = ['isol', 'fina'];
 // [target, forms, skeleton for a form, extra]  -  extra: 'dot' (count from data) | 'hamza' | 'madda'
