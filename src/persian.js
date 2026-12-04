@@ -18,7 +18,7 @@ const RIGHT_ONLY = [...'اآأإدذرزژوؤة'];
 const CORE = [...'آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی'];
 const EXTRA = [...'ءئؤأإة'];
 const DIGITS = [...'۰۱۲۳۴۵۶۷۸۹'];
-const PUNCT = [...'،؛؟.:!-()«»٪ـ']; // ـ = kashida/tatweel, joins on both sides
+const PUNCT = [...'،؛؟.:!-()«»٪'];
 // Arabic-keyboard variants that Persian users still type; they reuse our glyphs.
 const ALIASES = { 'ي': 'ی', 'ك': 'ک' };
 
