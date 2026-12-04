@@ -24,7 +24,8 @@ function bandFor(ch, form) {
   if (e) return [e.yMin * ALEF, e.yMax * ALEF];
   if (/[۰-۹]/.test(ch)) return [0, 0.72 * ALEF];
   if ('،؛'.includes(ch)) return [-0.2 * ALEF, 0.2 * ALEF];
-  if ('.:'.includes(ch)) return [0, 0.15 * ALEF];
+  if ('.:…٫'.includes(ch)) return [0, 0.15 * ALEF];
+  if ('“”‘’'.includes(ch)) return [0.6 * ALEF, 1.05 * ALEF];
   if (ch === 'ـ') return [0, 0.1 * ALEF];
   return [0, ALEF];
 }

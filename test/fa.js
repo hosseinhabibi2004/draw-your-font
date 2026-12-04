@@ -129,5 +129,6 @@ async function run(charset) {
 (async () => {
   await run('persian');
   await run('persian-latin');
+  await run('persian-latin-full');
   console.log('\nPersian e2e passed (persian, persian-latin)');
 })().catch((e) => { console.error(e); process.exit(1); });

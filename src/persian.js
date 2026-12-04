@@ -22,12 +22,15 @@ const PUNCT = [...'،؛؟.:!-()«»٪'];
 // Arabic-keyboard variants that Persian users still type; they reuse our glyphs.
 const ALIASES = { 'ي': 'ی', 'ك': 'ک' };
 
+// ء (hamza on the line) joins to nothing: isolated form only.
+const NON_JOINING = ['ء'];
 const isRightOnly = (c) => RIGHT_ONLY.includes(c);
 const isLetter = (c) => !!FORMS_CP[c] || !!ALIASES[c];
-const joinsLeft = (c) => isLetter(c) && !isRightOnly(ALIASES[c] || c); // dual-joining
+const joinsLeft = (c) => isLetter(c) && !isRightOnly(ALIASES[c] || c) && !NON_JOINING.includes(c); // dual-joining
 
 /** Forms a letter can take. */
 function formsOf(c) {
+  if (NON_JOINING.includes(c)) return ['isol'];
   return isRightOnly(c) ? ['isol', 'fina'] : FORM_NAMES;
 }
 
@@ -47,6 +50,8 @@ const LAM_ALEF = { 'لا': 'ا', 'لآ': 'آ' };
 // are simply lam + alef joined. It is only built if labelled by hand (لا/isol, لا/fina).
 
 // English side of a bilingual font: letters, Latin digits (drawn separately from ۰-۹) and punctuation.
+// extra symbols for the -full sheets: curly quotes, ellipsis, Persian decimal/thousands separators, rial sign
+const SYMBOLS = [...'“”‘’…٫٬﷼'];
 const LATIN = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'];
 const LATIN_DIGITS = [...'0123456789'];
 const LATIN_PUNCT = [...`,;?'"@#&+/$%=_*`];
@@ -55,10 +60,10 @@ const isLatinLetter = (c) => /^[A-Za-z]$/.test(c);
 
 const CHARSETS = {
   persian: [...keysFor(CORE), ...DIGITS, ...PUNCT],
-  'persian-full': [...keysFor([...CORE, ...EXTRA]), ...DIGITS, ...PUNCT],
+  'persian-full': [...keysFor([...CORE, ...EXTRA]), ...DIGITS, ...PUNCT, ...SYMBOLS],
   // bilingual: Persian + English letters + both digit sets (۱۲۳ and 123 drawn separately)
   'persian-latin': [...keysFor(CORE), ...DIGITS, ...PUNCT, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
-  'persian-latin-full': [...keysFor([...CORE, ...EXTRA]), ...DIGITS, ...PUNCT, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
+  'persian-latin-full': [...keysFor([...CORE, ...EXTRA]), ...DIGITS, ...PUNCT, ...SYMBOLS, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
 };
 
 /** Parse a label ("ب/init", "ب", "لا/fina", "۱") → {ch, form, key} or null. */
@@ -130,6 +135,7 @@ function shape(text, { liga = false } = {}) {
     const prev = out[i - 1];
     const next = out[i + 1];
     // previous letter connects forward iff it is dual-joining (lam-alef never does)
+    if (NON_JOINING.includes(g.ch)) continue;
     const fromPrev = !!prev && !LAM_ALEF[prev.ch] && isLetter(prev.ch) && joinsLeft(prev.ch);
     const toNext = !!next && (isLetter(next.ch) || LAM_ALEF[next.ch]) && (LAM_ALEF[g.ch] ? false : joinsLeft(g.ch));
     if (LAM_ALEF[g.ch]) {
@@ -167,6 +173,6 @@ function gsubPlan(have) {
 }
 
 module.exports = {
-  FORM_NAMES, FORM_FA, CORE, EXTRA, DIGITS, PUNCT, ALIASES, LAM_ALEF, CHARSETS, LATIN, LATIN_DIGITS, LATIN_PUNCT, isLatinish, isLatinLetter,
+  FORM_NAMES, FORM_FA, CORE, EXTRA, DIGITS, PUNCT, ALIASES, LAM_ALEF, CHARSETS, SYMBOLS, LATIN, LATIN_DIGITS, LATIN_PUNCT, isLatinish, isLatinLetter,
   isLetter, isRightOnly, joinsLeft, formsOf, keysFor, parseLabel, joins, joinsOf, splitKey, glyphId, expected, shape, gsubPlan,
 };

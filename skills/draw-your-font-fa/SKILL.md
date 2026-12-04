@@ -37,7 +37,7 @@ nothing is uploaded.
 
 **1. Worksheet.** Ask which they need:
 - `persian` - Persian only, 5 pages (`persian-full` adds ئ ء ؤ أ إ ة).
-- `persian-latin` - **bilingual**: adds English A-Z a-z, Latin digits 0-9 and `, ; ? ' " @ # & + / $ % = _ *`, 7 pages (`persian-latin-full` with the extra Persian letters). Persian digits ۰-۹ and Latin digits are separate cells and separate glyphs, so each can have its own style. Default to this if they mention English, mixed text, or websites/UI.
+- `persian-latin` - **bilingual**: adds English A-Z a-z, Latin digits 0-9 and `, ; ? ' " @ # & + / $ % = _ *`, 7 pages (**`persian-latin-full`**: 8 pages, adds ء ئ ؤ أ إ ة and the symbols “ ” ‘ ’ … ٫ ٬ ﷼ - the recommended default). Persian digits ۰-۹ and Latin digits are separate cells and separate glyphs, so each can have its own style. Default to this if they mention English, mixed text, or websites/UI.
 
 ```bash
 $DYF template -o fa.pdf --charset persian-latin   # or: persian
