@@ -78,14 +78,13 @@ function generateFaTemplate(out, { charset = 'persian' } = {}) {
       if (fa.DOT_KEYS.includes(key)) {
         // grey sample dots: write YOUR 1 / 2 / 3 dots the way you always do, larger or smaller is fine
         const n = Number(key[4]), up = key.endsWith('up');
-        const r = 2.2, cxm = x + w - 24, cym = y + 12;
+        const r = 2.2;
         const spots = n === 1 ? [[0, 0]] : n === 2 ? [[-5, 0], [5, 0]] : up ? [[0, -4], [-5, 3], [5, 3]] : [[0, 4], [-5, -3], [5, -3]];
         // where this sample goes: a grey letter body with the dots above or below it
-        const bodyY = up ? base - 14 : base - 40;
+        const bodyY = up ? base - 8 : base - 30;
         doc.moveTo(x + w / 2 - 30, bodyY).lineTo(x + w / 2 + 30, bodyY).lineWidth(1.4).stroke(GREY);
-        const dy0 = up ? bodyY - 16 : bodyY + 16, dxc = x + w / 2;
+        const dy0 = up ? bodyY - 14 : bodyY + 14, dxc = x + w / 2;
         for (const [dx, dy] of spots) doc.circle(dxc + dx * 1.6, dy0 + dy * 1.6, r).fill(GREY);
-        for (const [dx, dy] of spots) doc.circle(cxm + dx, cym + dy, r).fill(GREY);
         doc.font('fa').fontSize(7.5).fillColor(GREY).text(fa.DOT_FA[key], x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
       } else {
         doc.font('fa').fontSize(12).fillColor(GREY).text(guideGlyph(key), x + 4, y + 3, { width: w - 8, align: 'right', lineBreak: false });
