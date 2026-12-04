@@ -19,7 +19,7 @@ same origin and scale.
 
 **The writer draws the minimum; the tool composes the rest.** The worksheet asks only for
 - **dotless skeletons** ٮ (for ب پ ت ث ن ی ئ), ں, ڡ, ٯ, plus the letters that have no dots (ا د ر و ح س ص ط ع ک گ ل م ه, and ی isolated/final) in each position;
-- **their own 1, 2 and 3 dots** (`dot:1/2/3`) - if they skip 2 or 3 it is synthesised from the 1-dot sample;
+- **their own 1, 2 and 3 dots, written separately for ABOVE a letter and BELOW it** (`dot:N:up` / `dot:N:down`; people write ^ above but v or ∵ below). A missing sample falls back to the other side (3 dots turned 180°), then to the 1-dot sample;
 - **ء, مدّ (ٓ) and each vowel mark once** (َ ُ ِ ً ٌ ٍ ّ ْ).
 
 From those it builds ب پ ت ث ن ی ج چ خ ذ ز ژ ش ض ظ غ ف ق ة آ أ إ ؤ ئ ۀ (dot/hamza
@@ -51,7 +51,7 @@ nothing is uploaded.
 $DYF template -o fa.pdf --charset persian-latin   # or: persian
 ```
 
-Tell the user: print on A4; dark pen ≥0.5 mm; one shape per box, cells run **right to left**; sit on the solid baseline, alef reaches the dashed top line; connecting strokes end **at the small tick marks**, not the box edge; "بی‌نقطه" cells are written **without dots**; dot cells: write 1, 2, 3 dots exactly the way you always do (a dash, a caret…); mark cells: write the mark at the size you write it on a letter. Latin: capitals and digits reach the top line, lowercase the second dashed line, g/p/y descend. Then one straight-on, evenly lit photo of each whole page, in page order. `fa-map.txt` next to the PDF lists every cell.
+Tell the user: print on A4; dark pen ≥0.5 mm; one shape per box, cells run **right to left**; sit on the solid baseline, alef reaches the dashed top line; connecting strokes end **at the small tick marks**, not the box edge; "بی‌نقطه" cells are written **without dots**; dot cells: write 1, 2, 3 dots exactly the way you always do, once for above a letter and once for below (a dash, a caret…); mark cells: write the mark at the size you write it on a letter. Latin: capitals and digits reach the top line, lowercase the second dashed line, g/p/y descend. Then one straight-on, evenly lit photo of each whole page, in page order. `fa-map.txt` next to the PDF lists every cell.
 
 **2. Build from the photos** (all pages, in order):
 

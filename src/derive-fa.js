@@ -42,13 +42,23 @@ const move = (d, dx, dy) => svgpath(d).translate(dx, dy).round(1).toString();
 const scaleAbout = (d, s, cx, cy) => svgpath(d).translate(-cx, -cy).scale(s, s).translate(cx, cy).round(1).toString();
 const centreAt = (d, x, y) => { const b = bounds(d); return move(d, x - b.cx, y - b.cy); };
 
-/** n dots from the writer's samples; synthesise from dot:1 using measured arrangement if needed. */
-function dotGroup(drawn, n, pts) {
-  const own = drawn.get(`dot:${n}`);
+/**
+ * The writer's n-dot sample for this side. Order of preference: the sample for
+ * this side; a bare dot:N; the other side's sample (turned 180° for 3 dots, so
+ * ^ becomes v); finally built from the 1-dot sample using the measured arrangement.
+ */
+function dotGroup(drawn, n, dir, pts) {
+  const other = dir === 'up' ? 'down' : 'up';
+  const own = drawn.get(`dot:${n}:${dir}`) || drawn.get(`dot:${n}`);
   if (own) return own.d;
-  const one = drawn.get('dot:1');
+  const opp = drawn.get(`dot:${n}:${other}`);
+  if (opp) {
+    if (n !== 3) return opp.d;
+    const b = bounds(opp.d);
+    return svgpath(opp.d).rotate(180, b.cx, b.cy).round(1).toString();
+  }
+  const one = drawn.get(`dot:1:${dir}`) || drawn.get('dot:1') || drawn.get(`dot:1:${other}`);
   if (!one) return null;
-  const b = bounds(one.d);
   return pts.map(([dx, dy]) => move(centreAt(one.d, 0, 0), dx * ALEF, dy * ALEF)).join(' ');
 }
 
@@ -76,9 +86,9 @@ function derive(drawn) {
       let extra = null, cx, cy;
       if (kind === 'dot') {
         const n = (m && Math.round(m.n)) || nDots;
-        extra = dotGroup(drawn, n, (m && m.pts) || [[0, 0]]);
-        if (!extra) { notes.push(`${key}: needs the ${n}-dot sample`); continue; }
         const side = m.fy > 1 ? 'above' : m.fy < 0 ? 'below' : 'inside';
+        extra = dotGroup(drawn, n, side === 'above' ? 'up' : 'down', (m && m.pts) || [[0, 0]]);
+        if (!extra) { notes.push(`${key}: needs a dot sample`); continue; }
         cx = body.x0 + m.fx * body.w;
         cy = side === 'above' ? body.y1 + m.dyTop * ALEF : side === 'below' ? body.y0 + m.dyBot * ALEF : body.y0 + m.fy * body.h;
         extra = centreAt(extra, cx, cy);

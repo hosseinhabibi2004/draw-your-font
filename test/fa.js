@@ -43,9 +43,10 @@ async function drawSheet(guide, names, keys, page, file) {
     const alefPx = b.baselineY - b.topY; // the printed alef height in pixels
     const dotR = 0.075 * alefPx;
     if (fa.DOT_KEYS.includes(key)) { // the writer's own 1 / 2 / 3 dots
-      const n = Number(key.slice(4)), cx = (b.x + b.x1) / 2, cy = b.baselineY - 0.4 * alefPx;
-      const spots = n === 1 ? [[0, 0]] : n === 2 ? [[-0.123, 0], [0.123, 0]] : [[0, -0.09], [-0.123, 0.09], [0.123, 0.09]];
-      for (const [dx, dy] of spots) parts.push(`<circle cx="${cx + dx * alefPx}" cy="${cy + dy * alefPx}" r="${dotR}" fill="#18181c"/>`);
+      const n = Number(key[4]), up = key.endsWith('up'), cx = (b.x + b.x1) / 2, cy = b.baselineY - 0.4 * alefPx;
+      const spots = n === 1 ? [[0, 0]] : n === 2 ? [[-0.123, 0], [0.123, 0]] : up ? [[0, -0.09], [-0.123, 0.09], [0.123, 0.09]] : [[0, 0.09], [-0.123, -0.09], [0.123, -0.09]];
+      // the writer's "up" and "down" dots genuinely differ: up dots are 1.6x bigger
+      for (const [dx, dy] of spots) parts.push(`<circle cx="${cx + dx * alefPx}" cy="${cy + dy * alefPx}" r="${dotR * (up ? 1.0 : 0.62)}" fill="#18181c"/>`);
       return;
     }
     const g = guideGlyph(guide, names, key);
@@ -104,6 +105,9 @@ async function main() {
     assert.equal(count(font, 0x62b), 4, 'ث = body + 3 dots');
     assert.equal(count(font, 0x67e), 4, 'پ = body + 3 dots');
     assert.ok(bb(0x628).y1 < bb(0x62a).y1 - 80, 'ب dot sits below, ت dots above');
+    // the sample for each side is used: ن (dot above) got the big "up" dot, ب (dot below) the small "down" dot
+    const lastContourW = (cp) => { const cs = []; let c; for (const k of font.charToGlyph(String.fromCodePoint(cp)).path.commands) { if (k.type === 'M') { c = []; cs.push(c); } if (k.x !== undefined) c.push(k.x); } const xs = cs[cs.length - 1]; return Math.max(...xs) - Math.min(...xs); };
+    assert.ok(lastContourW(0x646) > lastContourW(0x628) * 1.3, `up dot (ن ${lastContourW(0x646)}) bigger than down dot (ب ${lastContourW(0x628)})`);
     assert.ok(bb(0x62a).y2 > bb(0x628).y2 + 60, 'ت dots rise above the body');
     assert.ok(bb(0x67e).y1 < bb(0x628).y1, 'پ dots lower than ب');
     assert.ok(bb(0x62b).y2 > bb(0x62a).y2, 'ث dots above ت');
@@ -155,7 +159,7 @@ async function main() {
     if (!bilingual) {
       // 8. a writer who skips the 2- and 3-dot samples still gets ت ث پ (synthesised from the 1-dot sample)
       const blobs = JSON.parse(fs.readFileSync(path.join(WORK, 'blobs.json'), 'utf8'));
-      const labels = Object.fromEntries(Object.entries(blobs.labels).filter(([, v]) => v !== 'dot:2' && v !== 'dot:3'));
+      const labels = Object.fromEntries(Object.entries(blobs.labels).filter(([, v]) => !/^dot:[23]/.test(v)));
       const lf = path.join(TMP, 'labels-nodots.json');
       fs.writeFileSync(lf, JSON.stringify(labels));
       run(['build', '-d', WORK, '--labels', lf, '--lang', 'fa', '--name', 'Test Fa', '-o', path.join(TMP, 'nodots.ttf')]);

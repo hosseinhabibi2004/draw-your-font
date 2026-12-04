@@ -23,8 +23,15 @@ const MARKS = [...'ًٌٍَُِّْ']; // vowels, tanwin, shadda, sukun (drawn o
 const MADDA = 'ٓ';
 const ABOVE_MARKS = [...'ًٌَُّْٓ'];
 const BELOW_MARKS = [...'ٍِ'];
-const DOT_KEYS = ['dot:1', 'dot:2', 'dot:3'];
-const DOT_FA = { 'dot:1': 'یک نقطه', 'dot:2': 'دو نقطه', 'dot:3': 'سه نقطه' };
+// Dots are written differently above and below a letter (e.g. ^ above vs v/∵ below), so each
+// count has an "up" and a "down" sample. Bare dot:N (manual labels) is a fallback for both.
+const DOT_KEYS = ['dot:1:up', 'dot:1:down', 'dot:2:up', 'dot:2:down', 'dot:3:up', 'dot:3:down'];
+const DOT_ANY = [...DOT_KEYS, 'dot:1', 'dot:2', 'dot:3'];
+const DOT_FA = {
+  'dot:1:up': 'یک نقطه · بالای حرف', 'dot:1:down': 'یک نقطه · پایین حرف',
+  'dot:2:up': 'دو نقطه · بالای حرف', 'dot:2:down': 'دو نقطه · پایین حرف',
+  'dot:3:up': 'سه نقطه · بالای حرف', 'dot:3:down': 'سه نقطه · پایین حرف',
+};
 const A4F = ['isol', 'init', 'medi', 'fina'], AF = ['isol', 'fina'];
 // [target, forms, skeleton for a form, extra]  -  extra: 'dot' (count from data) | 'hamza' | 'madda'
 const sk = (ch) => (f) => `${ch}/${f}`;
@@ -117,7 +124,7 @@ CHARSETS['persian-latin-full'] = CHARSETS['persian-latin'];
 function parseLabel(label) {
   if (!label) return null;
   const s = label.normalize('NFC').trim();
-  if (DOT_KEYS.includes(s)) return { ch: s, form: 'isol', key: s, dot: true };
+  if (DOT_ANY.includes(s)) return { ch: s, form: 'isol', key: s, dot: true };
   const m = /^(.+?)(?:\/(isol|init|medi|fina))?$/.exec(s);
   if (!m) return null;
   let ch = m[1];
@@ -226,6 +233,6 @@ function gsubPlan(have) {
 }
 
 module.exports = {
-  FORM_NAMES, FORM_FA, CORE, EXTRA, DIGITS, PUNCT, ALIASES, LAM_ALEF, CHARSETS, SKEL, isSkel, MARKS, MADDA, ABOVE_MARKS, BELOW_MARKS, DOT_KEYS, DOT_FA, DERIVED, LATIN, LATIN_DIGITS, LATIN_PUNCT, isLatinish, isLatinLetter,
+  FORM_NAMES, FORM_FA, CORE, EXTRA, DIGITS, PUNCT, ALIASES, LAM_ALEF, CHARSETS, DOT_ANY, SKEL, isSkel, MARKS, MADDA, ABOVE_MARKS, BELOW_MARKS, DOT_KEYS, DOT_FA, DERIVED, LATIN, LATIN_DIGITS, LATIN_PUNCT, isLatinish, isLatinLetter,
   isLetter, isRightOnly, joinsLeft, formsOf, keysFor, parseLabel, joins, joinsOf, splitKey, glyphId, expected, shape, gsubPlan,
 };
