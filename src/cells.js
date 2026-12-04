@@ -12,10 +12,10 @@ const sharp = require('sharp');
 const A4 = { w: 595.28, h: 841.89 };
 // Cell-internal guide lines as fractions of cell height (shared with the template).
 const SHEET_FA = {
-  margin: 40, header: 84, cols: 4, rows: 8, pad: 8, rtl: true,
-  topLine: 0.12, // alef height
-  baseLine: 0.62, // writing baseline
-  joinInset: 12, // pt: connecting strokes end at this inset from the cell edge
+  margin: 40, header: 84, cols: 6, rows: 10, pad: 8, rtl: true,
+  topLine: 0.20, // alef height line
+  baseLine: 0.59, // writing baseline (alef = 0.39 of the cell height = 25 pt = 9 mm: ordinary handwriting)
+  joinInset: 7, // pt: connecting strokes end at this inset from the cell edge
 };
 
 function cellBox(width, height, index, sheet = SHEET_FA) {

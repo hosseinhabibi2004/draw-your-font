@@ -14,7 +14,7 @@ const { cellBox, perPage } = require('../src/cells');
 
 const ROOT = path.join(__dirname, '..');
 const TMP = path.join(__dirname, 'tmp-fa');
-const W = 1190, H = 1684; // A4 @ 2x
+const W = 2380, H = 3368; // A4 @ 4x (a phone photo has more pixels than the small cells need)
 
 function load(file) { const b = fs.readFileSync(file); return opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); }
 const byName = (font) => { const m = new Map(); for (let i = 0; i < font.glyphs.length; i++) m.set(font.glyphs.get(i).name, font.glyphs.get(i)); return m; };

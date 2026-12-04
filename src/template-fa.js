@@ -105,31 +105,29 @@ function generateFaTemplate(out, { charset = 'persian' } = {}) {
       for (const [side, on] of [['right', j.right], ['left', j.left]]) {
         if (!on) continue;
         const tx = side === 'right' ? x + w - S.joinInset : x + S.joinInset;
-        doc.moveTo(tx, base - 7).lineTo(tx, base + 7).lineWidth(1.2).stroke(GREY);
+        doc.moveTo(tx, base - 4).lineTo(tx, base + 4).lineWidth(1).stroke(GREY);
       }
       if (fa.DOT_KEYS.includes(key)) {
         // grey sample dots: write YOUR 1 / 2 / 3 dots the way you always do, larger or smaller is fine
-        const n = Number(key[4]), up = key.endsWith('up');
-        const r = 2.2;
-        const spots = n === 1 ? [[0, 0]] : n === 2 ? [[-5, 0], [5, 0]] : up ? [[0, -4], [-5, 3], [5, 3]] : [[0, 4], [-5, -3], [5, -3]];
-        // where this sample goes: a grey letter body with the dots above or below it
-        const bodyY = up ? base - 8 : base - 30;
-        doc.moveTo(x + w / 2 - 30, bodyY).lineTo(x + w / 2 + 30, bodyY).lineWidth(1.4).stroke(GREY);
-        const dy0 = up ? bodyY - 14 : bodyY + 14, dxc = x + w / 2;
-        for (const [dx, dy] of spots) doc.circle(dxc + dx * 1.6, dy0 + dy * 1.6, r).fill(GREY);
-        doc.font('fa').fontSize(7.5).fillColor(GREY);
-        rtlText(doc, fa.DOT_FA[key], x + 4, y + 3, { align: 'left' });
+        // tiny hint only: a short grey stroke with the dots above or below it
+        const n = Number(key[4]), up = key.endsWith('up'), r = 0.9;
+        const spots = n === 1 ? [[0, 0]] : n === 2 ? [[-2.2, 0], [2.2, 0]] : up ? [[0, -1.7], [-2.2, 1.2], [2.2, 1.2]] : [[0, 1.7], [-2.2, -1.2], [2.2, -1.2]];
+        const hx = x + w - 20, hy = y + 20;
+        doc.moveTo(hx - 7, hy).lineTo(hx + 7, hy).lineWidth(0.8).stroke(GREY);
+        for (const [dx, dy] of spots) doc.circle(hx + dx, hy + (up ? -6 : 6) + dy, r).fill(GREY);
+        doc.font('fa').fontSize(6).fillColor(GREY);
+        rtlText(doc, fa.DOT_FA[key], x + 3, y + 2.5, { align: 'left' });
       } else {
-        doc.font('fa').fontSize(12).fillColor(GREY).text(guideGlyph(key), x + 4, y + 3, { width: w - 8, align: 'right', lineBreak: false });
+        doc.font('fa').fontSize(9).fillColor(GREY).text(guideGlyph(key), x + 3, y + 2, { width: w - 6, align: 'right', lineBreak: false });
         if (fa.isLetter(chr) || fa.LAM_ALEF[chr] || fa.isSkel(chr)) {
-          doc.fontSize(7.5);
-          rtlText(doc, fa.FORM_FA[form] + (fa.isSkel(chr) ? '، بی‌نقطه' : ''), x + 4, y + 3, { align: 'left' });
+          doc.fontSize(6);
+          rtlText(doc, fa.FORM_FA[form] + (fa.isSkel(chr) ? '، بی‌نقطه' : ''), x + 3, y + 2.5, { align: 'left' });
         } else if (MARK_FA[chr]) {
-          doc.fontSize(7.5);
-          rtlText(doc, MARK_FA[chr], x + 4, y + 3, { align: 'left' });
+          doc.fontSize(6);
+          rtlText(doc, MARK_FA[chr], x + 3, y + 2.5, { align: 'left' });
         } else if (chr === 'ء') {
-          doc.fontSize(7.5);
-          rtlText(doc, 'همزه', x + 4, y + 3, { align: 'left' });
+          doc.fontSize(6);
+          rtlText(doc, 'همزه', x + 3, y + 2.5, { align: 'left' });
         }
       }
     });

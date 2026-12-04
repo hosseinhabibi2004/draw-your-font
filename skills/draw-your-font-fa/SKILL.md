@@ -42,8 +42,8 @@ nothing is uploaded.
 ## Flow
 
 **1. Worksheet.** Ask which they need:
-- `persian` - Persian only: 102 cells, 4 pages.
-- `persian-latin` - **bilingual** (default if they mention English, mixed text, websites/UI): adds English A-Z a-z, Latin digits 0-9 and `, ; ? ' " @ # & + / $ % = _ *`: 6 pages. Persian digits ۰-۹ and Latin digits are separate cells and glyphs.
+- `persian` - Persian only: 102 cells, 2 pages.
+- `persian-latin` - **bilingual** (default if they mention English, mixed text, websites/UI): adds English A-Z a-z, Latin digits 0-9 and `, ; ? ' " @ # & + / $ % = _ *`: 3 pages (60 small cells each; alef ≈ 9 mm, ordinary handwriting size). Persian digits ۰-۹ and Latin digits are separate cells and glyphs.
 
 (`persian-full` / `persian-latin-full` still work as aliases: everything derivable is always built.)
 
@@ -51,7 +51,7 @@ nothing is uploaded.
 $DYF template -o fa.pdf --charset persian-latin   # or: persian
 ```
 
-Tell the user: print on A4; dark pen ≥0.5 mm; one shape per box, cells run **right to left**; sit on the solid baseline, alef reaches the dashed top line; connecting strokes end **at the small tick marks**, not the box edge; "بی‌نقطه" cells are written **without dots**; dot cells: write 1, 2, 3 dots exactly the way you always do, once for above a letter and once for below (a dash, a caret…); mark cells: write the mark at the size you write it on a letter. Latin: capitals and digits reach the top line, lowercase the second dashed line, g/p/y descend. Then one straight-on, evenly lit photo of each whole page, in page order. `fa-map.txt` next to the PDF lists every cell.
+Tell the user: print on A4; an ordinary dark pen or soft pencil (2B) is fine, the boxes are small and match normal handwriting size; one shape per box, cells run **right to left**; sit on the solid baseline, alef reaches the dashed top line; connecting strokes end **at the small tick marks**, not the box edge; "بی‌نقطه" cells are written **without dots**; dot cells: write 1, 2, 3 dots exactly the way you always do, once for above a letter and once for below (a dash, a caret…); mark cells: write the mark at the size you write it on a letter. Latin: capitals and digits reach the top line, lowercase the second dashed line, g/p/y descend. Then one straight-on, evenly lit photo of each whole page, in page order. `fa-map.txt` next to the PDF lists every cell.
 
 **2. Build from the photos** (all pages, in order):
 
