@@ -22,7 +22,7 @@ reliably - don't try; offer the worksheet.
 Without a Latin worksheet the font is Persian-only; Latin digits then fall back to the Persian digit glyphs. With it, `1` and `۱` are different glyphs, Arabic-Indic digits (١٢٣) reuse the Persian ones, and mixed Persian/English text keeps Persian joined and Latin unjoined.
 
 Seven letters never join to the next letter (ا د ذ ر ز ژ و), so they have only
-isolated + final. `لا` (lam-alef) is its own ligature glyph. The built font
+isolated + final. There is no separate لا (lam-alef) cell: ل + ا are simply lam and alef joined (an optional ligature exists only via hand labels `لا/isol`, `لا/fina`). The built font
 contains GSUB `init/medi/fina/rlig`, so ZWNJ (نیم‌فاصله), Arabic ي/ك and Latin or
 Arabic-Indic digits all work without extra effort.
 
@@ -90,7 +90,7 @@ forms. Offer web formats and a legibility read (below). Fine print: keep
 ## Labels (only if you must label by hand)
 
 `--labels work/labels.json` maps cell/blob id → key: `"ب"` = isolated,
-`"ب/init"`, `"ب/medi"`, `"ب/fina"`, `"لا/isol"`, `"لا/fina"`, digits `"۱"`,
+`"ب/init"`, `"ب/medi"`, `"ب/fina"`, digits `"۱"`,
 punctuation `"،"`. A key a letter cannot take (e.g. `د/init`) is rejected.
 Worksheet captures carry their labels already - you normally never touch this.
 

@@ -20,9 +20,10 @@ const isLatinLetter = (c) => /[A-Za-z]/.test(c);
 // A word -> glyph pieces in visual left-to-right order. Persian words are
 // reversed; digit runs inside them keep left-to-right order (minimal bidi).
 function wordVisual(glyphs, word, dir) {
+  const liga = !!glyphs['لا/isol'];
   const items = [];
   let run = null;
-  for (const g of fa.shape(word)) {
+  for (const g of fa.shape(word, { liga })) {
     if (g.ch === '\u200c') continue;
     const gl = pick(glyphs, g);
     const piece = { adv: gl ? gl.advance : 400, d: gl && gl.d };

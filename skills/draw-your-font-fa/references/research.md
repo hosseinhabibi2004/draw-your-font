@@ -20,8 +20,9 @@ Studied (all cloned read-only; code from unlicensed repos was **not** copied):
    Unicode presentation code points, so the output also works in renderers
    that only read the cmap.
 2. **Form inventory.** 25 dual-joining letters × 4 forms + 7 right-joining ×
-   2 (+ آ) + lam-alef 2 = 116 letter cells; with digits and punctuation 140
-   cells (5 A4 pages). `persian-full` adds ئ ء ؤ أ إ ة.
+   2 (+ آ) = 114 letter cells; with digits and punctuation 138 cells (5 A4
+   pages). Lam-alef ligature (ﻻ) is deliberately left out of the worksheet:
+   handwriting just joins ل and ا. `persian-full` adds ئ ء ؤ أ إ ة.
 3. **Connections overlap.** In every font measured, joining edges poke ~0.03
    alef-heights past the advance box (init/medi `xMin ≈ -0.028`), so adjacent
    strokes fuse. We apply the same overlap; non-joining edges get ≈0.073.

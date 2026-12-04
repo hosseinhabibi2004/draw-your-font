@@ -43,8 +43,8 @@ function keysFor(chars) {
 
 const LAM = 'ل';
 const LAM_ALEF = { 'لا': 'ا', 'لآ': 'آ' };
-// Lam-alef ligature (لا): drawn as its own glyph in two forms.
-const LIGA_KEYS = ['لا/isol', 'لا/fina'];
+// Optional lam-alef ligature (لا). Not in the printed worksheets: by default ل + ا
+// are simply lam + alef joined. It is only built if labelled by hand (لا/isol, لا/fina).
 
 // English side of a bilingual font: letters, Latin digits (drawn separately from ۰-۹) and punctuation.
 const LATIN = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'];
@@ -54,11 +54,11 @@ const isLatinish = (c) => /^[A-Za-z0-9]$/.test(c) || LATIN_PUNCT.includes(c);
 const isLatinLetter = (c) => /^[A-Za-z]$/.test(c);
 
 const CHARSETS = {
-  persian: [...keysFor(CORE), ...LIGA_KEYS, ...DIGITS, ...PUNCT],
-  'persian-full': [...keysFor([...CORE, ...EXTRA]), ...LIGA_KEYS, ...DIGITS, ...PUNCT],
+  persian: [...keysFor(CORE), ...DIGITS, ...PUNCT],
+  'persian-full': [...keysFor([...CORE, ...EXTRA]), ...DIGITS, ...PUNCT],
   // bilingual: Persian + English letters + both digit sets (۱۲۳ and 123 drawn separately)
-  'persian-latin': [...keysFor(CORE), ...LIGA_KEYS, ...DIGITS, ...PUNCT, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
-  'persian-latin-full': [...keysFor([...CORE, ...EXTRA]), ...LIGA_KEYS, ...DIGITS, ...PUNCT, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
+  'persian-latin': [...keysFor(CORE), ...DIGITS, ...PUNCT, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
+  'persian-latin-full': [...keysFor([...CORE, ...EXTRA]), ...DIGITS, ...PUNCT, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
 };
 
 /** Parse a label ("ب/init", "ب", "لا/fina", "۱") → {ch, form, key} or null. */
@@ -112,12 +112,12 @@ function expected(ch, form) {
  * rules for Persian: dual-joining + right-joining letters, ZWNJ breaks joins).
  * Returns [{ch, form}] in logical (typing) order, lam+alef already ligated.
  */
-function shape(text) {
+function shape(text, { liga = false } = {}) {
   const chars = [...text.normalize('NFC')].map((c) => ALIASES[c] || c);
   const out = [];
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i];
-    if (c === LAM && LAM_ALEF[LAM + chars[i + 1]]) {
+    if (liga && c === LAM && LAM_ALEF[LAM + chars[i + 1]]) {
       out.push({ ch: LAM + chars[i + 1], form: 'isol', lam: true });
       i++;
       continue;

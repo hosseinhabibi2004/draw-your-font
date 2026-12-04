@@ -84,10 +84,11 @@ async function run(charset) {
   assert.ok(Math.abs(alefBox.y2 - 620) < 60, `alef reaches the alef line (got ${alefBox.y2})`);
   assert.ok(Math.abs(alefBox.y1) < 40, 'alef stands on the baseline');
 
-  // lam-alef ligature is applied
-  const lig = font.stringToGlyphs('سلا').map((g) => g.unicode);
-  console.log('سلا →', lig.map((u) => u && u.toString(16)).join(' '));
-  assert.ok(lig.includes(0xfefc) || lig.includes(0xfefb), 'lam-alef ligature substituted');
+  // no lam-alef ligature by default: ل + ا stay two joined glyphs (lam medial, alef final)
+  const la = font.stringToGlyphs('سلا').map((g) => g.unicode);
+  console.log('سلا →', la.map((u) => u && u.toString(16)).join(' '));
+  assert.deepEqual(la, [0xfe8e, 0xfee0, 0xfeb3], 'ل+ا is lam.medi + alef.fina, no ligature');
+  assert.equal(font.tables.gsub.lookups.length, 4);
 
   // independent shaper, when available: HarfBuzz via uharfbuzz
   try {
@@ -95,7 +96,7 @@ async function run(charset) {
     const hb = execFileSync('python3', [path.join(__dirname, 'hb-shape.py'), path.join(WORK, 'TestFa.ttf'), 'سلام بنب'], { encoding: 'utf8' }).trim();
     console.log('HarfBuzz →', hb);
     // HarfBuzz lists RTL glyphs in visual (left-to-right) order
-    assert.equal(hb, 'uniFE90 uniFEE8 uniFE91 space uni0645 uniFEFC uniFEB3', 'HarfBuzz: ب init/ن medi/ب fina; س init + لا ligature + م isol');
+    assert.equal(hb, 'uniFE90 uniFEE8 uniFE91 space uni0645 uniFE8E uniFEE0 uniFEB3', 'HarfBuzz: ب init/ن medi/ب fina; سلام = س init, ل medi, ا fina, م isol');
   } catch (e) {
     if (e.code === 'ERR_ASSERTION') throw e;
     console.log('(HarfBuzz check skipped: uharfbuzz not installed)');
@@ -116,7 +117,7 @@ async function run(charset) {
     try {
       const hb = execFileSync('python3', [path.join(__dirname, 'hb-shape.py'), path.join(WORK, 'TestFa.ttf'), 'سلام Hi ۱۲ 12'], { encoding: 'utf8' }).trim();
       console.log('mixed →', hb);
-      assert.match(hb, /uniFEFC uniFEB3/, 'Persian still joined in mixed text');
+      assert.match(hb, /uniFE8E uniFEE0 uniFEB3/, 'Persian still joined in mixed text');
       assert.match(hb, /uni0048|uni0069/, 'Latin glyphs used');
     } catch (e) { if (e.code === 'ERR_ASSERTION') throw e; }
   } else {
