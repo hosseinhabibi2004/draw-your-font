@@ -7,7 +7,7 @@ const { parseArgs } = require('node:util');
 const USAGE = `draw-your-font - turn a photo of your handwriting into a real font
 
 Usage:
-  draw-your-font template [-o template.pdf] [--charset minimal|spanish|persian|persian-full]
+  draw-your-font template [-o template.pdf] [--charset minimal|spanish|persian|persian-full|persian-latin|persian-latin-full]
   draw-your-font segment <photo...> [-d workdir] [--delta N] [--cap N]
   draw-your-font build   [-d workdir] (--labels labels.json | --chars "ABC…" | --charset name)
                          [--name "My Handwriting"] [-o font.ttf] [--smooth 0..2]
@@ -21,6 +21,10 @@ letter form (isolated/initial/medial/final); capture is cell-addressed and the
 built font joins letters in any app. Labels are "ب" (isolated) or "ب/init|medi|fina".
   draw-your-font template -o fa.pdf --charset persian
   draw-your-font make page1.jpg … page5.jpg --charset persian --name "خط من"
+
+Bilingual: --charset persian-latin adds English letters, Latin digits 0-9 and
+punctuation to the worksheet (7 pages); Persian digits ۰-۹ and Latin digits are
+drawn and built as separate glyphs. Arabic-Indic digits reuse the Persian ones.
 
 Typical flows:
   1. Freeform photo, you know the order you wrote in:

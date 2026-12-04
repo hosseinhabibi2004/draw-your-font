@@ -19,6 +19,8 @@ nothing to guess, and the printed baseline gives every glyph the same origin
 and scale. Freeform photos of connected words cannot be cut into letters
 reliably - don't try; offer the worksheet.
 
+Without a Latin worksheet the font is Persian-only; Latin digits then fall back to the Persian digit glyphs. With it, `1` and `۱` are different glyphs, Arabic-Indic digits (١٢٣) reuse the Persian ones, and mixed Persian/English text keeps Persian joined and Latin unjoined.
+
 Seven letters never join to the next letter (ا د ذ ر ز ژ و), so they have only
 isolated + final. `لا` (lam-alef) is its own ligature glyph. The built font
 contains GSUB `init/medi/fina/rlig`, so ZWNJ (نیم‌فاصله), Arabic ي/ك and Latin or
@@ -33,22 +35,24 @@ nothing is uploaded.
 
 ## Flow
 
-**1. Worksheet.** (≈5 pages for `persian`; `persian-full` adds ئ ء ؤ أ إ ة)
+**1. Worksheet.** Ask which they need:
+- `persian` - Persian only, 5 pages (`persian-full` adds ئ ء ؤ أ إ ة).
+- `persian-latin` - **bilingual**: adds English A-Z a-z, Latin digits 0-9 and `, ; ? ' " @ # & + / $ % = _ *`, 7 pages (`persian-latin-full` with the extra Persian letters). Persian digits ۰-۹ and Latin digits are separate cells and separate glyphs, so each can have its own style. Default to this if they mention English, mixed text, or websites/UI.
 
 ```bash
-$DYF template -o fa.pdf --charset persian
+$DYF template -o fa.pdf --charset persian-latin   # or: persian
 ```
 
 Tell the user: print on A4; dark pen ≥0.5 mm; one form per box, cells run
 **right to left**; sit on the solid baseline, alef reaches the dashed top line;
 connecting strokes must end **at the small tick marks**, not at the box edge;
-then one straight-on, evenly lit photo of each whole page, in page order.
+Latin letters: capitals and digits reach the top line, lowercase stops at the second dashed line (x-height), g/p/y descend below the baseline. Then one straight-on, evenly lit photo of each whole page, in page order.
 `fa-map.txt` next to the PDF lists every cell.
 
 **2. Build from the photos** (all pages, in order):
 
 ```bash
-$DYF make p1.jpg p2.jpg p3.jpg p4.jpg p5.jpg --charset persian --name "Khatt-e Man" -d work
+$DYF make p1.jpg … p7.jpg --charset persian-latin --name "Khatt-e Man" -d work
 ```
 
 The `--name` should be Latin letters (font family names with Persian text break

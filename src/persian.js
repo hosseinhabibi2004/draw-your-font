@@ -46,9 +46,19 @@ const LAM_ALEF = { 'لا': 'ا', 'لآ': 'آ' };
 // Lam-alef ligature (لا): drawn as its own glyph in two forms.
 const LIGA_KEYS = ['لا/isol', 'لا/fina'];
 
+// English side of a bilingual font: letters, Latin digits (drawn separately from ۰-۹) and punctuation.
+const LATIN = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'];
+const LATIN_DIGITS = [...'0123456789'];
+const LATIN_PUNCT = [...`,;?'"@#&+/$%=_*`];
+const isLatinish = (c) => /^[A-Za-z0-9]$/.test(c) || LATIN_PUNCT.includes(c);
+const isLatinLetter = (c) => /^[A-Za-z]$/.test(c);
+
 const CHARSETS = {
   persian: [...keysFor(CORE), ...LIGA_KEYS, ...DIGITS, ...PUNCT],
   'persian-full': [...keysFor([...CORE, ...EXTRA]), ...LIGA_KEYS, ...DIGITS, ...PUNCT],
+  // bilingual: Persian + English letters + both digit sets (۱۲۳ and 123 drawn separately)
+  'persian-latin': [...keysFor(CORE), ...LIGA_KEYS, ...DIGITS, ...PUNCT, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
+  'persian-latin-full': [...keysFor([...CORE, ...EXTRA]), ...LIGA_KEYS, ...DIGITS, ...PUNCT, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
 };
 
 /** Parse a label ("ب/init", "ب", "لا/fina", "۱") → {ch, form, key} or null. */
@@ -69,6 +79,11 @@ function parseLabel(label) {
   return { ch, form, key: isLetter(ch) || isLiga ? `${ch}/${form}` : ch };
 }
 
+/** Split a glyph key into [char, form]; '/' itself is a valid character. */
+function splitKey(key) {
+  const m = /^(.+)\/(isol|init|medi|fina)$/.exec(key);
+  return m ? [m[1], m[2]] : [key, undefined];
+}
 const TATWEEL = 'ـ';
 /** Which sides of this glyph connect to neighbours. */
 const joinsOf = (ch, form) => (ch === TATWEEL ? { left: true, right: true } : isLetter(ch) || LAM_ALEF[ch] ? joins(form) : { left: false, right: false });
@@ -134,7 +149,7 @@ function shape(text) {
 function gsubPlan(have) {
   const plan = { init: [], medi: [], fina: [], ligas: [] };
   for (const key of have) {
-    const [ch, form] = key.split('/');
+    const [ch, form] = splitKey(key);
     if (!isLetter(ch) || form === 'isol') continue;
     const iso = have.has(`${ch}/isol`) && glyphId(ch, 'isol');
     const to = glyphId(ch, form);
@@ -152,6 +167,6 @@ function gsubPlan(have) {
 }
 
 module.exports = {
-  FORM_NAMES, FORM_FA, CORE, EXTRA, DIGITS, PUNCT, ALIASES, LAM_ALEF, CHARSETS,
-  isLetter, isRightOnly, joinsLeft, formsOf, keysFor, parseLabel, joins, joinsOf, glyphId, expected, shape, gsubPlan,
+  FORM_NAMES, FORM_FA, CORE, EXTRA, DIGITS, PUNCT, ALIASES, LAM_ALEF, CHARSETS, LATIN, LATIN_DIGITS, LATIN_PUNCT, isLatinish, isLatinLetter,
+  isLetter, isRightOnly, joinsLeft, formsOf, keysFor, parseLabel, joins, joinsOf, splitKey, glyphId, expected, shape, gsubPlan,
 };

@@ -15,7 +15,7 @@ const toFaDigits = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'
 
 // What to print as the reference glyph of a key.
 function guideGlyph(key) {
-  const [ch, form] = key.split('/');
+  const [ch, form] = fa.splitKey(key);
   const id = fa.glyphId(ch, form || 'isol');
   return id ? String.fromCodePoint(id.cp) : ch;
 }
@@ -40,7 +40,7 @@ function generateFaTemplate(out, { charset = 'persian' } = {}) {
     // pdfkit has no bidi: keep every instruction to one short, non-wrapping line
     const tips = [
       'با خودکار تیره و ضخیم بنویسید؛ هر شکل در خانهٔ خودش.',
-      'حرف روی خط پایینِ توپر بنشیند و الف به خط بالا برسد.',
+      'حرف روی خط پایینِ توپر بنشیند و الف (و رقم و حرف بزرگ لاتین) به خط بالا برسد.',
       'کشیدگی اتصال را دقیقاً تا علامت کوچک کنار خانه ببرید.',
       'از هر صفحه یک عکس مستقیم و روشن بگیرید.',
     ];
@@ -55,8 +55,12 @@ function generateFaTemplate(out, { charset = 'persian' } = {}) {
       doc.moveTo(x, base).lineTo(x + w, base).lineWidth(0.8).stroke(GREY);
       doc.dash(2, { space: 3 });
       doc.moveTo(x, top).lineTo(x + w, top).lineWidth(0.5).stroke(GREY);
+      if (fa.isLatinish(key)) { // Latin cell: top line = cap height, extra dashed x-height line
+        const xl = base - (base - top) * 0.75;
+        doc.moveTo(x, xl).lineTo(x + w, xl).lineWidth(0.5).stroke(GREY);
+      }
       doc.undash();
-      const [chr, form = 'isol'] = key.split('/');
+      const [chr, form = 'isol'] = fa.splitKey(key);
       const j = fa.joinsOf(chr, form);
       // join ticks: connecting strokes must reach these, at the baseline
       for (const [side, on] of [['right', j.right], ['left', j.left]]) {

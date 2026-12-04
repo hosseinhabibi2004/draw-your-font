@@ -67,6 +67,10 @@ async function buildFa(dir, opt, blobs, labels) {
   // what is missing, by letter
   const missing = [];
   for (const c of fa.CORE) for (const f of fa.formsOf(c)) if (!seen.has(`${c}/${f}`)) missing.push(`${c}/${f}`);
+  if ([...seen].some(fa.isLatinish)) {
+    const lm = [...fa.LATIN, ...fa.LATIN_DIGITS].filter((c) => !seen.has(c));
+    if (lm.length) console.log(`Latin glyphs not in this font yet: ${lm.join(' ')}`);
+  }
   if (missing.length) console.log(`Forms not in this font yet (${missing.length}): ${missing.slice(0, 40).join(' ')}${missing.length > 40 ? ' …' : ''}`);
   for (const p of problems) console.warn(`  ? ${p}`);
   return { written, missing, problems };

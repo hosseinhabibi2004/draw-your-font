@@ -24,10 +24,12 @@ async function drawSheet(guide, keys, page, file) {
   const parts = [];
   keys.slice(page * PER, (page + 1) * PER).forEach((key, i) => {
     const b = cellBox(W, H, i);
-    const [ch, form = 'isol'] = key.split('/');
+    const [ch, form = 'isol'] = fa.splitKey(key);
     const id = fa.glyphId(ch, form);
+    if (!id) throw new Error('no glyph id for ' + key);
     const g = guide.charToGlyph(String.fromCodePoint(id.cp));
-    const size = ((b.baselineY - b.topY) / alefH) * guide.unitsPerEm;
+    const refH = fa.isLatinish(ch) ? guide.charToGlyph('H').getBoundingBox().y2 : alefH; // Latin cells: top line = cap height
+    const size = ((b.baselineY - b.topY) / refH) * guide.unitsPerEm;
     const bb = g.getBoundingBox();
     const k = size / guide.unitsPerEm;
     const cx = (b.x + b.x1) / 2 - ((bb.x1 + bb.x2) / 2) * k; // centre the ink in the cell
@@ -37,17 +39,19 @@ async function drawSheet(guide, keys, page, file) {
   await sharp(Buffer.from(svg)).jpeg({ quality: 90 }).toFile(file);
 }
 
-(async () => {
+async function run(charset) {
+  console.log(`\n=== ${charset} ===`);
   fs.rmSync(TMP, { recursive: true, force: true });
   fs.mkdirSync(TMP, { recursive: true });
   const guide = load(path.join(ROOT, 'src/fonts/fa-guide-subset.ttf'));
-  const keys = fa.CHARSETS.persian;
+  const keys = fa.CHARSETS[charset];
+  const bilingual = charset.includes('latin');
   const pages = Math.ceil(keys.length / perPage());
   const photos = [];
   for (let p = 0; p < pages; p++) { const f = path.join(TMP, `page${p + 1}.jpg`); await drawSheet(guide, keys, p, f); photos.push(f); }
 
   const WORK = path.join(TMP, 'work');
-  const out = execFileSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'make', ...photos, '--charset', 'persian', '-d', WORK, '--name', 'Test Fa', '--formats', 'ttf,woff2'], { encoding: 'utf8' });
+  const out = execFileSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'make', ...photos, '--charset', charset, '-d', WORK, '--name', 'Test Fa', '--formats', 'ttf,woff2'], { encoding: 'utf8' });
   console.log(out);
   assert.doesNotMatch(out, /had no ink/, 'every cell captured');
   assert.match(out, new RegExp(`Built ${keys.length} Persian glyphs`), 'all forms built');
@@ -97,6 +101,32 @@ async function drawSheet(guide, keys, page, file) {
     console.log('(HarfBuzz check skipped: uharfbuzz not installed)');
   }
 
+  // digits: Persian ۱ and Latin 1 are distinct glyphs when both are drawn; Arabic-Indic ١ always resolves
+  const gi = (c) => font.charToGlyphIndex(c);
+  assert.ok(gi('۱') > 0 && gi('١') > 0 && gi('1') > 0, 'Persian, Arabic-Indic and Latin digits all present');
+  if (bilingual) {
+    assert.notEqual(gi('1'), gi('۱'), 'Latin 1 is its own glyph, not an alias of ۱');
+    assert.notEqual(gi('5'), gi('۵'));
+    for (const c of 'AHaxgQ0/?') assert.ok(gi(c) > 0, `Latin ${c} present`);
+    const H = font.charToGlyph('H').getBoundingBox(), x = font.charToGlyph('x').getBoundingBox(), g = font.charToGlyph('g').getBoundingBox();
+    assert.ok(Math.abs(H.y2 - 657) < 40, `Latin cap height ≈ 657 (got ${H.y2})`);
+    assert.ok(x.y2 / H.y2 > 0.6 && x.y2 / H.y2 < 0.85, 'x-height ≈ 0.75 cap');
+    assert.ok(g.y1 < -80, 'g descends below baseline');
+    // mixed text keeps both scripts shaped: Persian joined, Latin unjoined
+    try {
+      const hb = execFileSync('python3', [path.join(__dirname, 'hb-shape.py'), path.join(WORK, 'TestFa.ttf'), 'سلام Hi ۱۲ 12'], { encoding: 'utf8' }).trim();
+      console.log('mixed →', hb);
+      assert.match(hb, /uniFEFC uniFEB3/, 'Persian still joined in mixed text');
+      assert.match(hb, /uni0048|uni0069/, 'Latin glyphs used');
+    } catch (e) { if (e.code === 'ERR_ASSERTION') throw e; }
+  } else {
+    assert.equal(gi('1'), gi('۱'), 'without drawn Latin digits, 1 falls back to ۱');
+  }
   for (const f of ['preview.png', 'glyphs.png', 'TestFa.woff2']) assert.ok(fs.existsSync(path.join(WORK, f)), f);
-  console.log('\nPersian e2e passed');
+}
+
+(async () => {
+  await run('persian');
+  await run('persian-latin');
+  console.log('\nPersian e2e passed (persian, persian-latin)');
 })().catch((e) => { console.error(e); process.exit(1); });

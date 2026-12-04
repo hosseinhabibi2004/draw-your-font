@@ -16,7 +16,10 @@ const DESCENT = -450;
 const SB = Math.round(0.073 * ALEF); // side bearing at a non-joining edge (measured)
 const OV = Math.round(0.028 * ALEF); // overlap at a joining edge so strokes fuse
 
+const LATIN_CAP = Math.round(1.06 * ALEF); // measured: Latin caps/digits ≈ 1.06 alef in Vazirmatn/Shabnam/Sahel
+
 function bandFor(ch, form) {
+  if (fa.isLatinish(ch)) return require('./metrics').band(ch);
   const e = fa.expected(ch, form);
   if (e) return [e.yMin * ALEF, e.yMax * ALEF];
   if (/[۰-۹]/.test(ch)) return [0, 0.72 * ALEF];
@@ -41,7 +44,8 @@ function placeFaGlyph(d, blob, pad, label) {
   let s, yShift, mode;
   if (blob.frame) {
     mode = 'cell';
-    s = ALEF / blob.frame.alefPx;
+    // Latin cells: the printed top line is the cap height
+    s = (fa.isLatinish(ch) ? LATIN_CAP : ALEF) / blob.frame.alefPx;
     yShift = 0;
     var tf = (p) => p.translate(-pad, -blob.frame.baselineRow).scale(s, -s).translate(lsb, yShift);
   } else {

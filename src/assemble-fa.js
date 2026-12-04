@@ -12,13 +12,14 @@ const escAttr = (s) => s.replace(/[&<>"']/g, (c) => hex(c.codePointAt(0)));
 /** Expand drawn glyphs with aliases (Arabic yeh/kaf, Latin & Arabic-Indic digits). */
 function withAliases(glyphs, { digitAliases = true } = {}) {
   const out = [...glyphs];
+  const drawn = new Set(glyphs.map((g) => g.key));
   for (const g of glyphs) {
     for (const [alias, base] of Object.entries(fa.ALIASES)) {
       if (g.ch === base) out.push({ ...g, ch: alias, key: `${alias}/${g.form}`, alias: true });
     }
     if (digitAliases && fa.DIGITS.includes(g.ch)) {
       const n = fa.DIGITS.indexOf(g.ch);
-      out.push({ ...g, ch: String(n), key: String(n), alias: true });
+      if (!drawn.has(String(n))) out.push({ ...g, ch: String(n), key: String(n), alias: true });
       out.push({ ...g, ch: String.fromCodePoint(0x660 + n), key: String.fromCodePoint(0x660 + n), alias: true });
     }
   }

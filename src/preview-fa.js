@@ -14,32 +14,41 @@ function pick(glyphs, g) {
 }
 
 const isDigit = (c) => /[0-9۰-۹٠-٩]/.test(c);
+const isFaLetter = (c) => /[\u0621-\u064A\u066E-\u06D3]/.test(c);
+const isLatinLetter = (c) => /[A-Za-z]/.test(c);
 
-// A word -> placed pieces. Digit runs keep left-to-right order inside the RTL line (bidi).
-function wordPieces(glyphs, word) {
-  const shaped = fa.shape(word);
-  const pieces = [];
+// A word -> glyph pieces in visual left-to-right order. Persian words are
+// reversed; digit runs inside them keep left-to-right order (minimal bidi).
+function wordVisual(glyphs, word, dir) {
+  const items = [];
   let run = null;
-  for (const g of shaped) {
+  for (const g of fa.shape(word)) {
     if (g.ch === '\u200c') continue;
     const gl = pick(glyphs, g);
     const piece = { adv: gl ? gl.advance : 400, d: gl && gl.d };
-    if (isDigit(g.ch)) {
-      if (!run) { run = []; pieces.push({ ltr: run }); }
+    if (dir === 'rtl' && isDigit(g.ch)) {
+      if (!run) { run = []; items.push({ run }); }
       run.push(piece);
-    } else { run = null; pieces.push(piece); }
+    } else { run = null; items.push(piece); }
   }
-  return pieces;
+  if (dir === 'rtl') items.reverse();
+  return items.flatMap((i) => i.run || [i]);
 }
-const pieceW = (p) => (p.ltr ? p.ltr.reduce((a, q) => a + q.adv, 0) : p.adv);
 
 function layout(glyphs, text, size, y0, xRight, maxW) {
   const k = size / UPM;
   const space = 260 * k;
+  const firstStrong = [...text].find((c) => isFaLetter(c) || isLatinLetter(c));
+  const base = firstStrong && isLatinLetter(firstStrong) ? 'ltr' : 'rtl';
+  // direction per word: strong letters decide; digits/punctuation follow the previous word
+  let prev = base;
   const words = text.split(/ +/).filter(Boolean).map((w) => {
-    const pieces = wordPieces(glyphs, w);
-    return { pieces, w: pieces.reduce((a, p) => a + pieceW(p), 0) * k };
+    const dir = [...w].some(isFaLetter) ? 'rtl' : [...w].some(isLatinLetter) ? 'ltr' : prev;
+    prev = dir;
+    const pieces = wordVisual(glyphs, w, dir);
+    return { dir, pieces, w: pieces.reduce((a, p) => a + p.adv, 0) * k };
   });
+  // wrap in logical order
   const lines = [];
   let cur = [], curW = 0;
   for (const w of words) {
@@ -50,18 +59,22 @@ function layout(glyphs, text, size, y0, xRight, maxW) {
   if (cur.length) lines.push(cur);
   const frags = [];
   let y = y0;
-  const put = (p, x) => p.d && frags.push(`<path transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${k.toFixed(4)},${(-k).toFixed(4)})" d="${p.d}" fill="#111" fill-rule="evenodd"/>`);
   lines.forEach((line, li) => {
-    let x = xRight;
-    line.forEach((w, wi) => {
-      if (wi) x -= space;
+    // runs of same-direction words, then visual order for the paragraph direction
+    const runs = [];
+    for (const w of line) {
+      const last = runs[runs.length - 1];
+      if (last && last.dir === w.dir) last.words.push(w); else runs.push({ dir: w.dir, words: [w] });
+    }
+    const ordered = (base === 'rtl' ? [...runs].reverse() : runs)
+      .flatMap((r) => (r.dir === 'rtl' ? [...r.words].reverse() : r.words));
+    const total = ordered.reduce((a, w) => a + w.w, 0) + space * (ordered.length - 1);
+    let x = base === 'rtl' ? xRight - total : xRight - maxW;
+    ordered.forEach((w, wi) => {
+      if (wi) x += space;
       for (const p of w.pieces) {
-        if (p.ltr) {
-          const total = pieceW(p) * k;
-          let px = x - total;
-          for (const q of p.ltr) { put(q, px); px += q.adv * k; }
-          x -= total;
-        } else { x -= p.adv * k; put(p, x); }
+        if (p.d) frags.push(`<path transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${k.toFixed(4)},${(-k).toFixed(4)})" d="${p.d}" fill="#111" fill-rule="evenodd"/>`);
+        x += p.adv * k;
       }
     });
     if (li < lines.length - 1) y += size * 1.45;
@@ -69,8 +82,11 @@ function layout(glyphs, text, size, y0, xRight, maxW) {
   return { frags, height: y - y0 };
 }
 
-async function renderFaPreview(manifest, file, { text, sizes = [72, 44, 28, 18] } = {}) {
-  const lines = (text || SAMPLE).split('\n');
+const SAMPLE_BI = 'سلام دنیا! Hello World, این خط من است.\nThe quick brown fox jumps over the lazy dog.\nسال ۱۴۰۵ = 2026 | ۰۱۲۳۴۵۶۷۸۹ 0123456789';
+
+async function renderFaPreview(manifest, file, { text, sizes = [60, 38, 26, 18] } = {}) {
+  const bilingual = !!(manifest.glyphs.A || manifest.glyphs.a);
+  const lines = (text || (bilingual ? SAMPLE_BI : SAMPLE)).split('\n');
   const frags = [];
   let y = M;
   for (const size of sizes) {
@@ -95,7 +111,7 @@ async function renderFaGlyphSheet(manifest, file) {
   keys.forEach((key, i) => {
     const col = cols - 1 - (i % cols), row = Math.floor(i / cols);
     const cx = col * cell + 10, cy = row * cell, base = cy + 75;
-    const [ch, form = ''] = key.split('/');
+    const [ch, form = ''] = fa.splitKey(key);
     const label = `U+${ch.codePointAt(0).toString(16).toUpperCase()} ${form}`.replace(/ $/, '');
     frags.push(
       `<line x1="${cx}" y1="${base}" x2="${cx + cell - 20}" y2="${base}" stroke="#bbe"/>`,
