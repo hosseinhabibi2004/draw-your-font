@@ -20,6 +20,8 @@ const LATIN_CAP = Math.round(1.06 * ALEF); // measured: Latin caps/digits ≈ 1.
 
 function bandFor(ch, form) {
   if (fa.isLatinish(ch)) return require('./metrics').band(ch);
+  if (fa.DOT_KEYS.includes(ch)) return [0, (ch === 'dot:3' ? 0.34 : 0.2) * ALEF];
+  if (fa.MARKS.includes(ch) || ch === fa.MADDA) return [0, 0.22 * ALEF];
   const e = fa.expected(ch, form);
   if (e) return [e.yMin * ALEF, e.yMax * ALEF];
   if (/[۰-۹]/.test(ch)) return [0, 0.72 * ALEF];

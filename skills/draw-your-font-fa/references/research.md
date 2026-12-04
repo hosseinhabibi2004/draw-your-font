@@ -40,11 +40,19 @@ Studied (all cloned read-only; code from unlicensed repos was **not** copied):
    Persian vs Arabic-Indic digits (06F0 vs 0660) differ for ۴ ۵ ۶ (aliased);
    never use CSS `letter-spacing` on Persian.
 
+7. **Minimal input (Korean fork's "derive" idea applied to Persian).** Nine families of
+   letters are one skeleton plus dots: ٮ → ب پ ت ث (ن ی ئ medial), ح → ج چ خ, د → ذ, ر → ز ژ,
+   س → ش, ص → ض, ط → ظ, ع → غ, ڡ/ٯ → ف ق; hamza letters are ا و ه ی-skeletons + ء.
+   `tools/extract-fa-attach.py` measures, per target form, where the extra ink sits relative to the
+   dotless body (fraction across the body, distance above/below in alef units, 2- and 3-dot
+   arrangement - ث/ش apex up, پ/چ apex down). Cells to draw dropped from 236 to 102.
+   Only placements are taken from fonts; shapes and sizes come from the writer.
+
 ## Not done yet (ideas)
 
 - Mark positioning (GPOS) and diacritics; hamza above (نمونهٔ).
 - Perspective/skew-tolerant cell registration (corner marks).
-- Deriving medial forms from initial+final to shorten the worksheet
-  (Korean fork's "derive" idea), keeping the writer's own strokes.
+- Deriving ک→گ (second stroke) and medial/initial forms from each other.
+- Per-letter mark anchors (mark/mkmk tuned like Vazirmatn's GPOS) and marks in the preview image.
 - `kern` pairs; stylistic alternates (kashida/tatweel, ss01 Persian digits).
 - Audit loop (`audit` / `refine`) with objective join-gap measurement.

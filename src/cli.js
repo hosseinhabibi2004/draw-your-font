@@ -16,9 +16,11 @@ Usage:
   draw-your-font make    <photo...> (--chars "ABC…" | --charset name) [build options]
   draw-your-font preview [-d workdir] [--text "…"] [-o preview.png]
 
-Persian (فارسی): --charset persian prints a right-to-left worksheet with every
-letter form (isolated/initial/medial/final); capture is cell-addressed and the
-built font joins letters in any app. Labels are "ب" (isolated) or "ب/init|medi|fina".
+Persian (فارسی): --charset persian prints a right-to-left worksheet asking only for
+dotless skeletons, your own 1/2/3 dots, ء, مدّ and each vowel mark once; dotted
+letters, hamza letters and vowel marks on every letter are composed from those.
+Capture is cell-addressed and the built font joins letters in any app.
+Manual labels: "ب" (isolated) or "ب/init|medi|fina", "dot:1", "ٮ/medi".
   draw-your-font template -o fa.pdf --charset persian
   draw-your-font make page1.jpg … page5.jpg --charset persian --name "خط من"
 

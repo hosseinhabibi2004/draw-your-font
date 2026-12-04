@@ -14,8 +14,14 @@ const FONT = path.join(__dirname, 'fonts', 'fa-guide-subset.ttf');
 const toFaDigits = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 
 // What to print as the reference glyph of a key.
+const MARK_FA = { 'ً': 'تنوین فتح', 'ٌ': 'تنوین ضم', 'ٍ': 'تنوین کسر', 'َ': 'فتحه', 'ُ': 'ضمه', 'ِ': 'کسره', 'ّ': 'تشدید', 'ْ': 'سکون', 'ٓ': 'مدّ' };
+const ZWJ = '\u200D';
 function guideGlyph(key) {
   const [ch, form] = fa.splitKey(key);
+  if (fa.isSkel(ch)) { // dotless skeleton: let the guide font shape it with joiners
+    return form === 'init' ? ch + ZWJ : form === 'medi' ? ZWJ + ch + ZWJ : form === 'fina' ? ZWJ + ch : ch;
+  }
+  if (MARK_FA[ch]) return 'ـ' + ch;
   const id = fa.glyphId(ch, form || 'isol');
   return id ? String.fromCodePoint(id.cp) : ch;
 }
@@ -42,10 +48,11 @@ function generateFaTemplate(out, { charset = 'persian' } = {}) {
       'با خودکار تیره و ضخیم بنویسید؛ هر شکل در خانهٔ خودش.',
       'حرف روی خط پایینِ توپر بنشیند و الف (و رقم و حرف بزرگ لاتین) به خط بالا برسد.',
       'کشیدگی اتصال را دقیقاً تا علامت کوچک کنار خانه ببرید.',
+      'حروف «بی‌نقطه» را بدون نقطه بنویسید؛ نقطه‌ها جداگانه گرفته می‌شوند.',
       'از هر صفحه یک عکس مستقیم و روشن بگیرید.',
     ];
-    doc.fontSize(8.5).fillColor('#aaa');
-    tips.forEach((t, n) => doc.text(t, S.margin, S.margin + 22 + n * 11, { width: gridW, align: 'right', lineBreak: false }));
+    doc.fontSize(8).fillColor('#aaa');
+    tips.forEach((t, n) => doc.text(t, S.margin, S.margin + 22 + n * 9.5, { width: gridW, align: 'right', lineBreak: false }));
     keys.slice(page * PER, (page + 1) * PER).forEach((key, i) => {
       const col = S.cols - 1 - (i % S.cols), row = Math.floor(i / S.cols);
       const x = S.margin + col * cw, y = S.margin + S.header + row * ch;
@@ -68,9 +75,23 @@ function generateFaTemplate(out, { charset = 'persian' } = {}) {
         const tx = side === 'right' ? x + w - S.joinInset : x + S.joinInset;
         doc.moveTo(tx, base - 7).lineTo(tx, base + 7).lineWidth(1.2).stroke(GREY);
       }
-      doc.font('fa').fontSize(12).fillColor(GREY).text(guideGlyph(key), x + 4, y + 3, { width: w - 8, align: 'right', lineBreak: false });
-      if (fa.isLetter(chr) || fa.LAM_ALEF[chr]) {
-        doc.fontSize(7.5).text(fa.FORM_FA[form], x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
+      if (fa.DOT_KEYS.includes(key)) {
+        // grey sample dots: write YOUR 1 / 2 / 3 dots the way you always do, larger or smaller is fine
+        const n = Number(key.slice(4));
+        const r = 2.2, cxm = x + w - 24, cym = y + 12;
+        const spots = n === 1 ? [[0, 0]] : n === 2 ? [[-5, 0], [5, 0]] : [[0, -4], [-5, 3], [5, 3]];
+        for (const [dx, dy] of spots) doc.circle(cxm + dx, cym + dy, r).fill(GREY);
+        doc.font('fa').fontSize(7.5).fillColor(GREY).text(fa.DOT_FA[key], x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
+      } else {
+        doc.font('fa').fontSize(12).fillColor(GREY).text(guideGlyph(key), x + 4, y + 3, { width: w - 8, align: 'right', lineBreak: false });
+        if (fa.isLetter(chr) || fa.LAM_ALEF[chr] || fa.isSkel(chr)) {
+          doc.fontSize(7.5).text(fa.FORM_FA[form], x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
+          if (fa.isSkel(chr)) doc.text('بی‌نقطه', x + 36, y + 3, { width: 60, align: 'left', lineBreak: false });
+        } else if (MARK_FA[chr]) {
+          doc.fontSize(7.5).text(MARK_FA[chr], x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
+        } else if (chr === 'ء') {
+          doc.fontSize(7.5).text('همزه', x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
+        }
       }
     });
   }

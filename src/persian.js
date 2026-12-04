@@ -9,6 +9,42 @@
 const FORMS_CP = require('./data/fa-forms.json'); // letter -> {isol,init,medi,fina: codepoint}
 const METRICS = require('./data/fa-metrics.json').forms; // 'ب/init' -> [xMin,yMin,xMax,yMax,adv,n] in alef heights
 
+// ---- Minimal-input model -------------------------------------------------
+// The writer draws only what cannot be derived:
+//  * dotless SKELETONS (ٮ for ب پ ت ث ن ی ئ, ں for ن, ڡ for ف ق, ٯ for ق ...)
+//  * how THEY write 1, 2 and 3 dots (dot:1 dot:2 dot:3)
+//  * the hamza (ء), the madda (ٓ) and each vowel mark once
+// Everything else (ب پ ت ث ن ی ئ ج چ خ ذ ز ژ ش ض ظ غ ف ق ة آ أ إ ؤ ۀ, and every
+// vowel mark on every letter) is composed from those, using placements measured
+// from open-source Persian fonts (data/fa-attach.json).
+const SKEL = { 'ٮ': ['isol', 'init', 'medi', 'fina'], 'ں': ['isol', 'fina'], 'ڡ': ['isol', 'init', 'medi', 'fina'], 'ٯ': ['isol', 'fina'] };
+const isSkel = (c) => !!SKEL[c];
+const MARKS = [...'ًٌٍَُِّْ']; // vowels, tanwin, shadda, sukun (drawn once each)
+const MADDA = 'ٓ';
+const ABOVE_MARKS = [...'ًٌَُّْٓ'];
+const BELOW_MARKS = [...'ٍِ'];
+const DOT_KEYS = ['dot:1', 'dot:2', 'dot:3'];
+const DOT_FA = { 'dot:1': 'یک نقطه', 'dot:2': 'دو نقطه', 'dot:3': 'سه نقطه' };
+const A4F = ['isol', 'init', 'medi', 'fina'], AF = ['isol', 'fina'];
+// [target, forms, skeleton for a form, extra]  -  extra: 'dot' (count from data) | 'hamza' | 'madda'
+const sk = (ch) => (f) => `${ch}/${f}`;
+const DERIVED = [
+  ['ب', A4F, (f) => `ٮ/${f}`, 'dot', 1], ['پ', A4F, (f) => `ٮ/${f}`, 'dot', 3],
+  ['ت', A4F, (f) => `ٮ/${f}`, 'dot', 2], ['ث', A4F, (f) => `ٮ/${f}`, 'dot', 3],
+  ['ن', A4F, (f) => (f === 'isol' || f === 'fina' ? `ں/${f}` : `ٮ/${f}`), 'dot', 1],
+  ['ی', ['init', 'medi'], (f) => `ٮ/${f}`, 'dot', 2],
+  ['ج', A4F, sk('ح'), 'dot', 1], ['چ', A4F, sk('ح'), 'dot', 3], ['خ', A4F, sk('ح'), 'dot', 1],
+  ['ذ', AF, sk('د'), 'dot', 1], ['ز', AF, sk('ر'), 'dot', 1], ['ژ', AF, sk('ر'), 'dot', 3],
+  ['ش', A4F, sk('س'), 'dot', 3], ['ض', A4F, sk('ص'), 'dot', 1], ['ظ', A4F, sk('ط'), 'dot', 1],
+  ['غ', A4F, sk('ع'), 'dot', 1],
+  ['ف', A4F, sk('ڡ'), 'dot', 1],
+  ['ق', A4F, (f) => (f === 'isol' || f === 'fina' ? `ٯ/${f}` : `ڡ/${f}`), 'dot', 2],
+  ['ة', AF, sk('ه'), 'dot', 2],
+  ['آ', AF, sk('ا'), 'madda'], ['أ', AF, sk('ا'), 'hamza'], ['إ', AF, sk('ا'), 'hamza'],
+  ['ؤ', AF, sk('و'), 'hamza'], ['ۀ', AF, sk('ه'), 'hamza'],
+  ['ئ', A4F, (f) => (f === 'isol' || f === 'fina' ? `ی/${f}` : `ٮ/${f}`), 'hamza'],
+];
+
 const FORM_NAMES = ['isol', 'init', 'medi', 'fina'];
 const FORM_FA = { isol: 'جدا', init: 'آغاز', medi: 'میانی', fina: 'پایانی' };
 
@@ -30,6 +66,7 @@ const joinsLeft = (c) => isLetter(c) && !isRightOnly(ALIASES[c] || c) && !NON_JO
 
 /** Forms a letter can take. */
 function formsOf(c) {
+  if (SKEL[c]) return SKEL[c];
   if (NON_JOINING.includes(c)) return ['isol'];
   return isRightOnly(c) ? ['isol', 'fina'] : FORM_NAMES;
 }
@@ -50,26 +87,37 @@ const LAM_ALEF = { 'لا': 'ا', 'لآ': 'آ' };
 // are simply lam + alef joined. It is only built if labelled by hand (لا/isol, لا/fina).
 
 // English side of a bilingual font: letters, Latin digits (drawn separately from ۰-۹) and punctuation.
-// extra symbols for the -full sheets: curly quotes, ellipsis, Persian decimal/thousands separators, rial sign
-const SYMBOLS = [...'“”‘’…٫٬﷼'];
 const LATIN = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'];
 const LATIN_DIGITS = [...'0123456789'];
 const LATIN_PUNCT = [...`,;?'"@#&+/$%=_*`];
 const isLatinish = (c) => /^[A-Za-z0-9]$/.test(c) || LATIN_PUNCT.includes(c);
 const isLatinLetter = (c) => /^[A-Za-z]$/.test(c);
 
+// Drawn letters (everything not derivable). ی is drawn only isolated/final (dotless);
+// its initial/medial forms are ٮ + two dots.
+const DRAWN_LETTERS = [...'ادروحسصطعکگلمه'];
+const SKEL_KEYS = Object.entries(SKEL).flatMap(([c, fs]) => fs.map((f) => `${c}/${f}`));
+const LETTER_KEYS = [...keysFor(DRAWN_LETTERS), 'ی/isol', 'ی/fina'];
+const MARK_KEYS = ['ء', MADDA, ...MARKS];
+const COMMON_PUNCT = [...'.:!-()«»٪'];
+const FA_ONLY_PUNCT = [...'،؛؟']; // derived from Latin , ; ? when a Latin sheet is drawn
+const SYMBOLS = [...'“”‘’﷼'];
+const persianCore = (punct) => [...SKEL_KEYS, ...LETTER_KEYS, ...DOT_KEYS, ...MARK_KEYS, ...DIGITS, ...punct, ...SYMBOLS];
+const latinPart = [...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT];
 const CHARSETS = {
-  persian: [...keysFor(CORE), ...DIGITS, ...PUNCT],
-  'persian-full': [...keysFor([...CORE, ...EXTRA]), ...DIGITS, ...PUNCT, ...SYMBOLS],
-  // bilingual: Persian + English letters + both digit sets (۱۲۳ and 123 drawn separately)
-  'persian-latin': [...keysFor(CORE), ...DIGITS, ...PUNCT, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
-  'persian-latin-full': [...keysFor([...CORE, ...EXTRA]), ...DIGITS, ...PUNCT, ...SYMBOLS, ...LATIN, ...LATIN_DIGITS, ...LATIN_PUNCT],
+  persian: persianCore([...FA_ONLY_PUNCT, ...COMMON_PUNCT]),
+  // bilingual: + English letters, Latin digits, punctuation. ، ؛ ؟ are derived from Latin , ; ?
+  'persian-latin': [...persianCore(COMMON_PUNCT), ...latinPart],
 };
+// Older names: every derivable letter (ئ ؤ أ إ ة ۀ آ ...) is now built from the minimal set.
+CHARSETS['persian-full'] = CHARSETS.persian;
+CHARSETS['persian-latin-full'] = CHARSETS['persian-latin'];
 
 /** Parse a label ("ب/init", "ب", "لا/fina", "۱") → {ch, form, key} or null. */
 function parseLabel(label) {
   if (!label) return null;
   const s = label.normalize('NFC').trim();
+  if (DOT_KEYS.includes(s)) return { ch: s, form: 'isol', key: s, dot: true };
   const m = /^(.+?)(?:\/(isol|init|medi|fina))?$/.exec(s);
   if (!m) return null;
   let ch = m[1];
@@ -77,6 +125,11 @@ function parseLabel(label) {
   ch = ALIASES[ch] || ch;
   const isLiga = !!LAM_ALEF[ch];
   if (![...ch].length || ([...ch].length > 1 && !isLiga)) return null;
+  if (SKEL[ch]) {
+    form = form || 'isol';
+    return SKEL[ch].includes(form) ? { ch, form, key: `${ch}/${form}`, skel: true } : { error: `${ch} has no "${form}" form` };
+  }
+  if (MARKS.includes(ch) || ch === MADDA) return { ch, form: 'isol', key: ch, mark: true };
   if (!form) form = 'isol';
   if (isLetter(ch) && !formsOf(ch).includes(form)) return { error: `${ch} has no "${form}" form (it never joins to the following letter)` };
   if (!isLetter(ch) && !isLiga && m[2] && m[2] !== 'isol') return { error: `"${ch}" has no contextual forms` };
@@ -91,7 +144,7 @@ function splitKey(key) {
 }
 const TATWEEL = 'ـ';
 /** Which sides of this glyph connect to neighbours. */
-const joinsOf = (ch, form) => (ch === TATWEEL ? { left: true, right: true } : isLetter(ch) || LAM_ALEF[ch] ? joins(form) : { left: false, right: false });
+const joinsOf = (ch, form) => (ch === TATWEEL ? { left: true, right: true } : isLetter(ch) || isSkel(ch) || LAM_ALEF[ch] ? joins(form) : { left: false, right: false });
 function joins(form) { return ({ left: form === 'init' || form === 'medi', right: form === 'fina' || form === 'medi' }); }
 
 /** Glyph name + Unicode for a key. Contextual forms use the standard presentation-form code points. */
@@ -173,6 +226,6 @@ function gsubPlan(have) {
 }
 
 module.exports = {
-  FORM_NAMES, FORM_FA, CORE, EXTRA, DIGITS, PUNCT, ALIASES, LAM_ALEF, CHARSETS, SYMBOLS, LATIN, LATIN_DIGITS, LATIN_PUNCT, isLatinish, isLatinLetter,
+  FORM_NAMES, FORM_FA, CORE, EXTRA, DIGITS, PUNCT, ALIASES, LAM_ALEF, CHARSETS, SKEL, isSkel, MARKS, MADDA, ABOVE_MARKS, BELOW_MARKS, DOT_KEYS, DOT_FA, DERIVED, LATIN, LATIN_DIGITS, LATIN_PUNCT, isLatinish, isLatinLetter,
   isLetter, isRightOnly, joinsLeft, formsOf, keysFor, parseLabel, joins, joinsOf, splitKey, glyphId, expected, shape, gsubPlan,
 };

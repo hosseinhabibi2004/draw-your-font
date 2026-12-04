@@ -12,19 +12,25 @@ judging; the CLI does all geometry. Never edit SVG paths or coordinates.
 ## Why Persian is different (read once)
 
 Persian letters change shape with position: isolated (جدا), initial (آغاز),
-medial (میانی), final (پایانی). A usable font needs every form, and the forms must
-meet on one baseline. So this flow is **sheet-first**: a printed worksheet whose
-cells say exactly which form goes where. There is no recognition step and
-nothing to guess, and the printed baseline gives every glyph the same origin
-and scale. Freeform photos of connected words cannot be cut into letters
-reliably - don't try; offer the worksheet.
+medial (میانی), final (پایانی), and they must meet on one baseline. So this flow is
+**sheet-first**: a printed worksheet whose cells say exactly which shape goes where.
+No recognition step, nothing to guess; the printed baseline gives every glyph the
+same origin and scale.
 
-Without a Latin worksheet the font is Persian-only; Latin digits then fall back to the Persian digit glyphs. With it, `1` and `۱` are different glyphs, Arabic-Indic digits (١٢٣) reuse the Persian ones, and mixed Persian/English text keeps Persian joined and Latin unjoined.
+**The writer draws the minimum; the tool composes the rest.** The worksheet asks only for
+- **dotless skeletons** ٮ (for ب پ ت ث ن ی ئ), ں, ڡ, ٯ, plus the letters that have no dots (ا د ر و ح س ص ط ع ک گ ل م ه, and ی isolated/final) in each position;
+- **their own 1, 2 and 3 dots** (`dot:1/2/3`) - if they skip 2 or 3 it is synthesised from the 1-dot sample;
+- **ء, مدّ (ٓ) and each vowel mark once** (َ ُ ِ ً ٌ ٍ ّ ْ).
 
-Seven letters never join to the next letter (ا د ذ ر ز ژ و), so they have only
-isolated + final. There is no separate لا (lam-alef) cell: ل + ا are simply lam and alef joined (an optional ligature exists only via hand labels `لا/isol`, `لا/fina`). The built font
-contains GSUB `init/medi/fina/rlig`, so ZWNJ (نیم‌فاصله), Arabic ي/ك and Latin or
-Arabic-Indic digits all work without extra effort.
+From those it builds ب پ ت ث ن ی ج چ خ ذ ز ژ ش ض ظ غ ف ق ة آ أ إ ؤ ئ ۀ (dot/hamza
+positions measured from Vazirmatn, Shabnam, Sahel, Parastoo, Mikhak, Dastkhat; sizes and
+shapes are the writer's own), and one drawn vowel mark attaches to every letter (GPOS), with
+shadda+vowel stacking (ccmp). With a Latin sheet, ، ؛ ؟ are the Latin , ; ? turned/mirrored and
+… is three dots. A form the writer *does* draw by hand always wins over the composed one.
+
+No separate لا (lam-alef) cell: ل + ا are simply lam and alef joined. GSUB `init/medi/fina`
+make ZWNJ (نیم‌فاصله), Arabic ي/ك and Latin/Arabic-Indic digits work without extra effort.
+Freeform photos of connected words cannot be cut into letters reliably - offer the worksheet.
 
 ## Setup (once per session)
 
@@ -36,29 +42,28 @@ nothing is uploaded.
 ## Flow
 
 **1. Worksheet.** Ask which they need:
-- `persian` - Persian only, 5 pages (`persian-full` adds ئ ء ؤ أ إ ة).
-- `persian-latin` - **bilingual**: adds English A-Z a-z, Latin digits 0-9 and `, ; ? ' " @ # & + / $ % = _ *`, 7 pages (**`persian-latin-full`**: 8 pages, adds ء ئ ؤ أ إ ة and the symbols “ ” ‘ ’ … ٫ ٬ ﷼ - the recommended default). Persian digits ۰-۹ and Latin digits are separate cells and separate glyphs, so each can have its own style. Default to this if they mention English, mixed text, or websites/UI.
+- `persian` - Persian only: 102 cells, 4 pages.
+- `persian-latin` - **bilingual** (default if they mention English, mixed text, websites/UI): adds English A-Z a-z, Latin digits 0-9 and `, ; ? ' " @ # & + / $ % = _ *`: 6 pages. Persian digits ۰-۹ and Latin digits are separate cells and glyphs.
+
+(`persian-full` / `persian-latin-full` still work as aliases: everything derivable is always built.)
 
 ```bash
 $DYF template -o fa.pdf --charset persian-latin   # or: persian
 ```
 
-Tell the user: print on A4; dark pen ≥0.5 mm; one form per box, cells run
-**right to left**; sit on the solid baseline, alef reaches the dashed top line;
-connecting strokes must end **at the small tick marks**, not at the box edge;
-Latin letters: capitals and digits reach the top line, lowercase stops at the second dashed line (x-height), g/p/y descend below the baseline. Then one straight-on, evenly lit photo of each whole page, in page order.
-`fa-map.txt` next to the PDF lists every cell.
+Tell the user: print on A4; dark pen ≥0.5 mm; one shape per box, cells run **right to left**; sit on the solid baseline, alef reaches the dashed top line; connecting strokes end **at the small tick marks**, not the box edge; "بی‌نقطه" cells are written **without dots**; dot cells: write 1, 2, 3 dots exactly the way you always do (a dash, a caret…); mark cells: write the mark at the size you write it on a letter. Latin: capitals and digits reach the top line, lowercase the second dashed line, g/p/y descend. Then one straight-on, evenly lit photo of each whole page, in page order. `fa-map.txt` next to the PDF lists every cell.
 
 **2. Build from the photos** (all pages, in order):
 
 ```bash
-$DYF make p1.jpg … p7.jpg --charset persian-latin --name "Khatt-e Man" -d work
+$DYF make p1.jpg … p6.jpg --charset persian-latin --name "Khatt-e Man" -d work
 ```
 
 The `--name` should be Latin letters (font family names with Persian text break
 some installers); ask once if unclear. Read the build output:
 - "had no ink" → that cell was skipped; list the forms and ask them to fill and re-shoot that page.
 - "run past their edge" → stroke crossed the box; ask to rewrite smaller.
+- "could not compose X: needs …" → a skeleton / dot sample / ء / madda cell was empty; ask for that cell.
 - `?` lines (proportion warnings) → look at the crop before trusting that glyph.
 - "Forms not in this font yet" → missing forms render as the isolated shape; tell the user which letters.
 
@@ -108,7 +113,9 @@ distinct tails). Display use (titles, notes) is more forgiving than paragraphs.
 
 - Cell capture assumes a straight-on photo of the whole page. Tilted/cropped pages mis-place cells.
 - Placement uses the printed baseline; handwriting that wanders far off it will show steps at joins.
-- No kerning/mark positioning yet: Arabic diacritics (حرکات) and hamza-above (ٔ) are not in the font.
+- Vowel marks sit at a generic height above/below each letter (not tuned per letter); the preview image does not draw them yet - test them in a real app.
+- Composed dots/hamza use the measured *typical* positions; a very unusual hand may want a hand-drawn override (label the shape directly, e.g. `ت/init`).
+- گ is drawn, not derived (its second stroke is not a dot).
 - Not tested on real photos of every pen type - a first build is a draft; iterate.
 
 More: [references/research.md](references/research.md) (what the open-source Persian fonts taught the metrics).

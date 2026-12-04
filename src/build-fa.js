@@ -6,6 +6,7 @@ const path = require('path');
 const fa = require('./persian');
 const { placeFaGlyph } = require('./metrics-fa');
 const { buildFaTTF, withAliases } = require('./assemble-fa');
+const { derive, markGlyphs } = require('./derive-fa');
 const { trace, adjustWeight } = require('./trace');
 const { toWoff, toWoff2, fontFaceCSS } = require('./assemble');
 const { renderFaPreview, renderFaGlyphSheet } = require('./preview-fa');
@@ -37,14 +38,22 @@ async function buildFa(dir, opt, blobs, labels) {
     if (ratio && (ratio.h > 1.7 || ratio.h < 0.5 || ratio.w > 2.2 || ratio.w < 0.4)) {
       problems.push(`${label.key} is ${(ratio.w).toFixed(1)}x wide / ${(ratio.h).toFixed(1)}x tall compared with typical Persian proportions - check the crop or the label`);
     }
-    drawn.push({ ch: label.ch, form: label.form, key: label.key, ...placed, source: blob.crop });
+    drawn.push({ ch: label.ch, form: label.form, key: label.key, internal: !!(label.skel || label.dot || label.mark), ...placed, source: blob.crop });
   }
   if (!drawn.length) { console.error('No glyphs to build. Check your labels.'); process.exit(1); }
+
+  // compose everything that was not drawn (dotted letters, hamza letters, ، ؛ ؟ …)
+  const byKey = new Map(drawn.map((g) => [g.key, g]));
+  const { glyphs: derived, notes } = derive(byKey);
+  const { marks, stacks } = markGlyphs(byKey);
+  const all = [...drawn.filter((g) => !g.internal), ...derived];
+  const seenKeys = new Set(all.map((g) => g.key));
+  for (const k of seenKeys) seen.add(k);
 
   const name = opt.name;
   const base = opt.out ? opt.out.replace(/\.\w+$/, '') : path.join(dir, name.replace(/\s+/g, ''));
   fs.mkdirSync(path.dirname(path.resolve(base)), { recursive: true });
-  const { ttf, placed } = buildFaTTF(name, withAliases(drawn));
+  const { ttf, placed } = buildFaTTF(name, withAliases(all), { marks, stacks });
   const formats = opt.formats.split(',').map((s) => s.trim().toLowerCase());
   const written = [];
   if (formats.includes('ttf') || opt.out) { fs.writeFileSync(`${base}.ttf`, ttf); written.push(`${base}.ttf`); }
@@ -54,13 +63,15 @@ async function buildFa(dir, opt, blobs, labels) {
 
   const manifest = {
     lang: 'fa', name, unitsPerEm: 1000, smooth, weight,
-    glyphs: Object.fromEntries(drawn.map((g) => [g.key, { d: g.d, advance: g.advance, source: g.source, mode: g.mode }])),
+    glyphs: Object.fromEntries(all.map((g) => [g.key, { d: g.d, advance: g.advance, source: g.source, mode: g.mode, derived: !!g.derived }])),
+    marks: [...marks, ...stacks].map((m) => ({ ch: m.ch, d: m.d, above: m.above, stack: m.stack })),
   };
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest));
   await renderFaPreview(manifest, path.join(dir, 'preview.png'));
   await renderFaGlyphSheet(manifest, path.join(dir, 'glyphs.png'));
 
-  console.log(`Built ${drawn.length} Persian glyphs (+${placed.length - drawn.length} aliases) → ${written.join(', ')}`);
+  console.log(`Built ${all.length} glyphs (${all.length - derived.length} drawn, ${derived.length} composed from your skeletons, dots and marks; +${placed.length - all.length} aliases; ${marks.length + stacks.length} vowel marks) → ${written.join(', ')}`);
+  for (const n of notes) console.warn(`  ? could not compose ${n}`);
   console.log(`Preview: ${path.join(dir, 'preview.png')}  Glyph sheet: ${path.join(dir, 'glyphs.png')}`);
   const modes = new Set(drawn.map((g) => g.mode));
   if (modes.has('band')) console.log('Note: some glyphs were placed by typical proportions (no printed baseline). Use the printed worksheet for best joining.');

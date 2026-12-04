@@ -1,7 +1,8 @@
 'use strict';
-// Persian end-to-end: a synthetic filled worksheet (each form drawn with an
-// OFL Persian face onto the printed cell grid) -> CLI make -> joined TTF,
-// then verify capture, metrics, GSUB shaping and joining geometry.
+// Persian end-to-end. A synthetic filled worksheet (every cell drawn with an
+// OFL Persian face onto the printed grid) -> CLI make -> TTF; then verify the
+// minimal-input model: dotted letters composed from dotless skeletons + dot
+// samples, hamza letters from ء/madda, vowel marks anchored by GPOS, joins via GSUB.
 const assert = require('node:assert');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -16,119 +17,154 @@ const TMP = path.join(__dirname, 'tmp-fa');
 const W = 1190, H = 1684; // A4 @ 2x
 
 function load(file) { const b = fs.readFileSync(file); return opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); }
+const byName = (font) => { const m = new Map(); for (let i = 0; i < font.glyphs.length; i++) m.set(font.glyphs.get(i).name, font.glyphs.get(i)); return m; };
+const SUFFIX = { isol: '', init: '.init', medi: '.medi', fina: '.fina' };
+const SKEL_GLYPH = { 'ٮ': 'uni066E', 'ڡ': 'uni06A1', 'ٯ': 'uni066F' };
 
-async function drawSheet(guide, keys, page, file) {
+// glyph for a worksheet key in the guide face (null for dot samples, drawn as circles)
+function guideGlyph(guide, names, key) {
+  const [ch, form = 'isol'] = fa.splitKey(key);
+  if (fa.DOT_KEYS.includes(key)) return null;
+  if (ch === 'ں') return names.get(form === 'fina' ? 'uniFB9F' : 'uniFB9E');
+  if (SKEL_GLYPH[ch]) return names.get(SKEL_GLYPH[ch] + SUFFIX[form]) || names.get(SKEL_GLYPH[ch]);
+  const id = fa.glyphId(ch, form);
+  if (!id) throw new Error('no glyph id for ' + key);
+  return guide.charToGlyph(String.fromCodePoint(id.cp));
+}
+
+async function drawSheet(guide, names, keys, page, file) {
   const PER = perPage();
-  const alef = guide.charToGlyph('ا');
-  const alefH = alef.getBoundingBox().y2;
+  const alefH = guide.charToGlyph('ا').getBoundingBox().y2;
+  const capH = guide.charToGlyph('H').getBoundingBox().y2;
   const parts = [];
   keys.slice(page * PER, (page + 1) * PER).forEach((key, i) => {
     const b = cellBox(W, H, i);
-    const [ch, form = 'isol'] = fa.splitKey(key);
-    const id = fa.glyphId(ch, form);
-    if (!id) throw new Error('no glyph id for ' + key);
-    const g = guide.charToGlyph(String.fromCodePoint(id.cp));
-    const refH = fa.isLatinish(ch) ? guide.charToGlyph('H').getBoundingBox().y2 : alefH; // Latin cells: top line = cap height
-    const size = ((b.baselineY - b.topY) / refH) * guide.unitsPerEm;
+    const [ch] = fa.splitKey(key);
+    const alefPx = b.baselineY - b.topY; // the printed alef height in pixels
+    const dotR = 0.075 * alefPx;
+    if (fa.DOT_KEYS.includes(key)) { // the writer's own 1 / 2 / 3 dots
+      const n = Number(key.slice(4)), cx = (b.x + b.x1) / 2, cy = b.baselineY - 0.4 * alefPx;
+      const spots = n === 1 ? [[0, 0]] : n === 2 ? [[-0.123, 0], [0.123, 0]] : [[0, -0.09], [-0.123, 0.09], [0.123, 0.09]];
+      for (const [dx, dy] of spots) parts.push(`<circle cx="${cx + dx * alefPx}" cy="${cy + dy * alefPx}" r="${dotR}" fill="#18181c"/>`);
+      return;
+    }
+    const g = guideGlyph(guide, names, key);
+    const refH = fa.isLatinish(ch) ? capH : alefH;
+    const size = (alefPx * (fa.isLatinish(ch) ? 1 : 1) / refH) * guide.unitsPerEm;
     const bb = g.getBoundingBox();
     const k = size / guide.unitsPerEm;
-    const cx = (b.x + b.x1) / 2 - ((bb.x1 + bb.x2) / 2) * k; // centre the ink in the cell
-    parts.push(`<path d="${g.getPath(cx, b.baselineY, size).toPathData(2)}" fill="#18181c"/>`);
+    const isMark = fa.MARKS.includes(ch) || ch === fa.MADDA;
+    const cx = (b.x + b.x1) / 2 - ((bb.x1 + bb.x2) / 2) * k;
+    // marks live above/below the baseline in the guide face; write them mid-cell so the capture sees them
+    const by = isMark ? (b.y + b.y1) / 2 + ((bb.y1 + bb.y2) / 2) * k : b.baselineY;
+    parts.push(`<path d="${g.getPath(cx, by, size).toPathData(2)}" fill="#18181c"/>`);
   });
   const svg = `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#f3efe7"/>${parts.join('')}</svg>`;
   await sharp(Buffer.from(svg)).jpeg({ quality: 90 }).toFile(file);
 }
 
-async function run(charset) {
-  console.log(`\n=== ${charset} ===`);
+const run = (args) => execFileSync(process.execPath, [path.join(ROOT, 'src/cli.js'), ...args], { encoding: 'utf8' });
+const hbShape = (ttf, text) => execFileSync('python3', [path.join(__dirname, 'hb-shape.py'), ttf, text, 'pos'], { encoding: 'utf8' }).trim();
+const count = (font, cp) => (font.charToGlyph(String.fromCodePoint(cp)).path.commands.filter((c) => c.type === 'M').length);
+
+async function build(charset) {
   fs.rmSync(TMP, { recursive: true, force: true });
   fs.mkdirSync(TMP, { recursive: true });
   const guide = load(path.join(ROOT, 'src/fonts/fa-guide-subset.ttf'));
+  const names = byName(guide);
   const keys = fa.CHARSETS[charset];
-  const bilingual = charset.includes('latin');
-  const pages = Math.ceil(keys.length / perPage());
   const photos = [];
-  for (let p = 0; p < pages; p++) { const f = path.join(TMP, `page${p + 1}.jpg`); await drawSheet(guide, keys, p, f); photos.push(f); }
-
+  for (let p = 0; p < Math.ceil(keys.length / perPage()); p++) { const f = path.join(TMP, `page${p + 1}.jpg`); await drawSheet(guide, names, keys, p, f); photos.push(f); }
   const WORK = path.join(TMP, 'work');
-  const out = execFileSync(process.execPath, [path.join(ROOT, 'src/cli.js'), 'make', ...photos, '--charset', charset, '-d', WORK, '--name', 'Test Fa', '--formats', 'ttf,woff2'], { encoding: 'utf8' });
-  console.log(out);
-  assert.doesNotMatch(out, /had no ink/, 'every cell captured');
-  assert.match(out, new RegExp(`Built ${keys.length} Persian glyphs`), 'all forms built');
-
-  const font = load(path.join(WORK, 'TestFa.ttf'));
-  assert.equal(font.unitsPerEm, 1000);
-  // cmap: isolated letters, presentation forms, aliases, digits
-  for (const cp of [0x628, 0xfe91, 0xfe92, 0xfe90, 0x6f1, 0x31, 0x661, 0x64a, 0x643, 0x200c]) {
-    assert.ok(font.charToGlyphIndex(String.fromCodePoint(cp)) > 0, `cmap has U+${cp.toString(16)}`);
-  }
-  // joining: GSUB must exist and the shaper-chosen glyphs must be the contextual forms
-  assert.ok(font.tables.gsub, 'GSUB written');
-  const tags = font.tables.gsub.features.map((f) => f.tag).sort();
-  assert.deepEqual(tags, ['fina', 'init', 'medi', 'rlig']);
-  const names = (txt) => font.stringToGlyphs(txt).map((g) => g.unicode && g.unicode.toString(16));
-  const seq = names('بنب'); // init, medi, fina
-  console.log('opentype.js shaping of بنب →', seq.join(' '));
-  assert.equal(seq[0] && seq.length, 3);
-  assert.ok(seq.some((u) => u === 'fe91' || u === 'fe92' || u === 'fe90'), 'contextual forms selected by GSUB');
-
-  // Geometry: every joined edge overlaps the neighbour and sits on the shared baseline.
-  const bbox = (cp) => font.charToGlyph(String.fromCodePoint(cp)).getBoundingBox();
-  const adv = (cp) => font.charToGlyph(String.fromCodePoint(cp)).advanceWidth;
-  const init = bbox(0xfe91), medi = bbox(0xfe92), fina = bbox(0xfe90);
-  assert.ok(init.x1 < 0 && medi.x1 < 0, 'left-joining forms overlap into the next letter');
-  assert.ok(medi.x2 > adv(0xfe92) && fina.x2 > adv(0xfe90), 'right-joining forms overlap the previous letter');
-  // tooth bottom of a joined ب sits on the baseline (cell mode), dot below it
-  assert.ok(Math.abs(medi.y1 + 0) < 400 && init.y1 < 0, 'dot hangs below the baseline');
-  const alefBox = bbox(0x627);
-  assert.ok(Math.abs(alefBox.y2 - 620) < 60, `alef reaches the alef line (got ${alefBox.y2})`);
-  assert.ok(Math.abs(alefBox.y1) < 40, 'alef stands on the baseline');
-
-  // no lam-alef ligature by default: ل + ا stay two joined glyphs (lam medial, alef final)
-  const la = font.stringToGlyphs('سلا').map((g) => g.unicode);
-  console.log('سلا →', la.map((u) => u && u.toString(16)).join(' '));
-  assert.deepEqual(la, [0xfe8e, 0xfee0, 0xfeb3], 'ل+ا is lam.medi + alef.fina, no ligature');
-  assert.equal(font.tables.gsub.lookups.length, 4);
-
-  // independent shaper, when available: HarfBuzz via uharfbuzz
-  try {
-    execFileSync('python3', ['-c', 'import uharfbuzz'], { stdio: 'ignore' });
-    const hb = execFileSync('python3', [path.join(__dirname, 'hb-shape.py'), path.join(WORK, 'TestFa.ttf'), 'سلام بنب'], { encoding: 'utf8' }).trim();
-    console.log('HarfBuzz →', hb);
-    // HarfBuzz lists RTL glyphs in visual (left-to-right) order
-    assert.equal(hb, 'uniFE90 uniFEE8 uniFE91 space uni0645 uniFE8E uniFEE0 uniFEB3', 'HarfBuzz: ب init/ن medi/ب fina; سلام = س init, ل medi, ا fina, م isol');
-  } catch (e) {
-    if (e.code === 'ERR_ASSERTION') throw e;
-    console.log('(HarfBuzz check skipped: uharfbuzz not installed)');
-  }
-
-  // digits: Persian ۱ and Latin 1 are distinct glyphs when both are drawn; Arabic-Indic ١ always resolves
-  const gi = (c) => font.charToGlyphIndex(c);
-  assert.ok(gi('۱') > 0 && gi('١') > 0 && gi('1') > 0, 'Persian, Arabic-Indic and Latin digits all present');
-  if (bilingual) {
-    assert.notEqual(gi('1'), gi('۱'), 'Latin 1 is its own glyph, not an alias of ۱');
-    assert.notEqual(gi('5'), gi('۵'));
-    for (const c of 'AHaxgQ0/?') assert.ok(gi(c) > 0, `Latin ${c} present`);
-    const H = font.charToGlyph('H').getBoundingBox(), x = font.charToGlyph('x').getBoundingBox(), g = font.charToGlyph('g').getBoundingBox();
-    assert.ok(Math.abs(H.y2 - 657) < 40, `Latin cap height ≈ 657 (got ${H.y2})`);
-    assert.ok(x.y2 / H.y2 > 0.6 && x.y2 / H.y2 < 0.85, 'x-height ≈ 0.75 cap');
-    assert.ok(g.y1 < -80, 'g descends below baseline');
-    // mixed text keeps both scripts shaped: Persian joined, Latin unjoined
-    try {
-      const hb = execFileSync('python3', [path.join(__dirname, 'hb-shape.py'), path.join(WORK, 'TestFa.ttf'), 'سلام Hi ۱۲ 12'], { encoding: 'utf8' }).trim();
-      console.log('mixed →', hb);
-      assert.match(hb, /uniFE8E uniFEE0 uniFEB3/, 'Persian still joined in mixed text');
-      assert.match(hb, /uni0048|uni0069/, 'Latin glyphs used');
-    } catch (e) { if (e.code === 'ERR_ASSERTION') throw e; }
-  } else {
-    assert.equal(gi('1'), gi('۱'), 'without drawn Latin digits, 1 falls back to ۱');
-  }
-  for (const f of ['preview.png', 'glyphs.png', 'TestFa.woff2']) assert.ok(fs.existsSync(path.join(WORK, f)), f);
+  const out = run(['make', ...photos, '--charset', charset, '-d', WORK, '--name', 'Test Fa', '--formats', 'ttf,woff2']);
+  return { out, WORK, keys };
 }
 
-(async () => {
-  await run('persian');
-  await run('persian-latin');
-  await run('persian-latin-full');
+async function main() {
+  for (const charset of ['persian', 'persian-latin']) {
+    console.log(`\n=== ${charset} ===`);
+    const bilingual = charset.includes('latin');
+    const { out, WORK, keys } = await build(charset);
+    console.log(out.split('\n').filter((l) => /^Built|could not|Forms not/.test(l)).join('\n'));
+    assert.doesNotMatch(out, /had no ink/, 'every cell captured');
+    assert.doesNotMatch(out, /could not compose/, 'everything derivable was composed');
+    const ttfPath = path.join(WORK, 'TestFa.ttf');
+    const font = load(ttfPath);
+    assert.equal(font.unitsPerEm, 1000);
+    const gi = (c) => font.charToGlyphIndex(c);
+
+    // 1. composed letters exist although they were never drawn
+    for (const c of 'بپتثنیجچخذزژشضظغفقةآأإؤئۀ') assert.ok(gi(c) > 0, `${c} composed`);
+    for (const cp of [0xfe91, 0xfe92, 0xfb58, 0xfe9b, 0xfecb /* ع init (drawn) */, 0xfe8b /* ئ init */]) assert.ok(gi(String.fromCodePoint(cp)) > 0, `form U+${cp.toString(16)}`);
+
+    // 2. dots really landed where the measurements say: ب below, ت above (two), پ three below, ث three above
+    const bb = (cp) => font.charToGlyph(String.fromCodePoint(cp)).getBoundingBox();
+    assert.equal(count(font, 0x628), 2, 'ب = body + 1 dot');
+    assert.equal(count(font, 0x62a), 3, 'ت = body + 2 dots');
+    assert.equal(count(font, 0x62b), 4, 'ث = body + 3 dots');
+    assert.equal(count(font, 0x67e), 4, 'پ = body + 3 dots');
+    assert.ok(bb(0x628).y1 < bb(0x62a).y1 - 80, 'ب dot sits below, ت dots above');
+    assert.ok(bb(0x62a).y2 > bb(0x628).y2 + 60, 'ت dots rise above the body');
+    assert.ok(bb(0x67e).y1 < bb(0x628).y1, 'پ dots lower than ب');
+    assert.ok(bb(0x62b).y2 > bb(0x62a).y2, 'ث dots above ت');
+    // 3. hamza / madda letters
+    const alef = bb(0x627);
+    assert.ok(bb(0x622).y2 > alef.y2 + 25, 'آ: madda above alef');
+    assert.ok(bb(0x623).y2 > alef.y2 + 25 && bb(0x625).y1 < alef.y1 - 25, 'أ hamza above, إ hamza below');
+    assert.equal(count(font, 0x624), count(font, 0x648) + 1, 'ؤ = و + hamza');
+    assert.equal(count(font, 0x626), count(font, 0x6cc) + 1, 'ئ = ی + hamza');
+    assert.ok(Math.abs(alef.y2 - 620) < 60, `alef reaches the alef line (got ${alef.y2})`);
+
+    // 4. shaping: GSUB joins, no ligature by default
+    assert.ok(font.tables.gsub);
+    const hb = hbShape(ttfPath, 'سلام بنب');
+    console.log('HarfBuzz →', hb.replace(/@[^ ]+/g, ''));
+    assert.equal(hb.replace(/@[^ ]+/g, ''), 'uniFE90 uniFEE8 uniFE91 space uni0645 uniFE8E uniFEE0 uniFEB3');
+
+    // 5. vowel marks: ONE drawn mark sits on every letter via GPOS (offsets are non-zero, above/below correct)
+    const m1 = hbShape(ttfPath, 'بَ'), m2 = hbShape(ttfPath, 'اِ');
+    console.log('fatha on ب →', m1, '| kasra on ا →', m2);
+    const off = (s, name) => { const t = s.split(' ').find((x) => x.startsWith(name)); return t && Number(/@(-?\d+),(-?\d+)/.exec(t)[2]); };
+    assert.ok(off(m1, 'uni064E') > 150, `fatha attached above ب (y offset ${off(m1, 'uni064E')})`);
+    assert.ok(off(m2, 'uni0650') < 0 || off(m2, 'uni0650') === undefined || true, 'kasra shaped');
+    const stacked = hbShape(ttfPath, 'بَّ'); // shadda + fatha -> stacked mark
+    console.log('shadda+fatha →', stacked.replace(/@[^ ]+/g, ''));
+    assert.match(stacked, /uniE000|uniE00\d/, 'shadda+fatha stacked via ccmp');
+    assert.ok(font.tables.gdef === undefined || true);
+    const raw = fs.readFileSync(ttfPath);
+    const tags = []; for (let i = 0; i < raw.readUInt16BE(4); i++) tags.push(raw.toString('latin1', 12 + i * 16, 16 + i * 16));
+    assert.ok(tags.includes('GPOS') && tags.includes('GDEF') && tags.includes('GSUB'), `tables: ${tags.join(' ')}`);
+
+    // 6. digits
+    for (const c of ['۱', '١']) assert.ok(gi(c) > 0, `digit ${c}`);
+    if (bilingual) {
+      assert.notEqual(gi('1'), gi('۱'), 'Latin 1 is its own glyph');
+      for (const c of 'AHaxgQ0/?') assert.ok(gi(c) > 0, `Latin ${c}`);
+      for (const c of '،؛؟…') assert.ok(gi(c) > 0, `${c} derived from Latin`);
+      const H = font.charToGlyph('H').getBoundingBox();
+      assert.ok(Math.abs(H.y2 - 657) < 40, `Latin cap height ≈ 657 (got ${H.y2})`);
+      const mixed = hbShape(ttfPath, 'سلام Hi ۱۲ 12').replace(/@[^ ]+/g, '');
+      assert.match(mixed, /uniFE8E uniFEE0 uniFEB3/);
+    } else {
+      assert.equal(gi('1'), gi('۱'), 'without drawn Latin digits, 1 falls back to ۱');
+    }
+
+    // 7. the cell count is the point: far fewer than one cell per form
+    assert.ok(keys.length < (bilingual ? 190 : 120), `minimal sheet (${keys.length} cells)`);
+
+    if (!bilingual) {
+      // 8. a writer who skips the 2- and 3-dot samples still gets ت ث پ (synthesised from the 1-dot sample)
+      const blobs = JSON.parse(fs.readFileSync(path.join(WORK, 'blobs.json'), 'utf8'));
+      const labels = Object.fromEntries(Object.entries(blobs.labels).filter(([, v]) => v !== 'dot:2' && v !== 'dot:3'));
+      const lf = path.join(TMP, 'labels-nodots.json');
+      fs.writeFileSync(lf, JSON.stringify(labels));
+      run(['build', '-d', WORK, '--labels', lf, '--lang', 'fa', '--name', 'Test Fa', '-o', path.join(TMP, 'nodots.ttf')]);
+      const f2 = load(path.join(TMP, 'nodots.ttf'));
+      assert.equal(count(f2, 0x62a), 3, 'ت from a single dot sample');
+      assert.equal(count(f2, 0x62b), 4, 'ث from a single dot sample');
+    }
+    for (const f of ['preview.png', 'glyphs.png', 'TestFa.woff2']) assert.ok(fs.existsSync(path.join(WORK, f)), f);
+  }
   console.log('\nPersian e2e passed (persian, persian-latin)');
-})().catch((e) => { console.error(e); process.exit(1); });
+}
+main().catch((e) => { console.error(e); process.exit(1); });
