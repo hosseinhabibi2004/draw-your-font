@@ -17,7 +17,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node test/e2e.js",
+    "test": "node test/e2e.js && node test/fa.js",
     "build:demo": "esbuild site/demo.src.js --bundle --minify --format=iife --outfile=site/demo.js --external:node:fs --external:wawoff2 --log-level=error"
   },
   "keywords": [
@@ -27,13 +27,17 @@
     "woff2",
     "potrace",
     "claude-skill",
-    "handwriting-font"
+    "handwriting-font",
+    "persian",
+    "farsi",
+    "arabic-script"
   ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/danilo-znamerovszkij/draw-your-font.git"
   },
   "dependencies": {
+    "opentype.js": "^1.3.4",
     "pdfkit": "^0.15.0",
     "potrace": "^2.1.8",
     "sharp": "^0.33.4",
@@ -45,7 +49,6 @@
   "devDependencies": {
     "esbuild": "^0.28.1",
     "esm-potrace-wasm": "^0.5.0",
-    "opentype.js": "^1.3.4",
     "wrangler": "^4.86.0"
   }
 }

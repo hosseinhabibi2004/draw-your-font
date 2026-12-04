@@ -1,0 +1,75 @@
+'use strict';
+// Persian build: labeled crops -> placed glyphs -> TTF with joining (GSUB) ->
+// previews + a self-audit of what is missing or looks off.
+const fs = require('fs');
+const path = require('path');
+const fa = require('./persian');
+const { placeFaGlyph } = require('./metrics-fa');
+const { buildFaTTF, withAliases } = require('./assemble-fa');
+const { trace, adjustWeight } = require('./trace');
+const { toWoff, toWoff2, fontFaceCSS } = require('./assemble');
+const { renderFaPreview, renderFaGlyphSheet } = require('./preview-fa');
+
+const hasPersian = (s) => /[؀-ۿ‌]/.test(s || '');
+
+async function buildFa(dir, opt, blobs, labels) {
+  const smooth = Number(opt.smooth);
+  const weight = Math.max(-2, Math.min(2, Number(opt.weight)));
+  const drawn = [];
+  const seen = new Set();
+  const problems = [];
+  for (const blob of blobs.blobs) {
+    const raw = labels[blob.id];
+    if (!raw) continue;
+    const label = fa.parseLabel(raw);
+    if (!label || label.error) {
+      console.warn(`  ! blob ${blob.id} label "${raw}": ${label ? label.error : 'not understood'} - skipped`);
+      continue;
+    }
+    if (seen.has(label.key)) { console.warn(`  ! duplicate ${label.key} (blob ${blob.id}) - keeping the first`); continue; }
+    seen.add(label.key);
+    let png = fs.readFileSync(path.join(dir, blob.crop));
+    png = await adjustWeight(png, weight);
+    const d = await trace(png, { smooth });
+    if (!d) { console.warn(`  ! ${label.key} traced to nothing - skipped`); continue; }
+    const placed = placeFaGlyph(d, blob, blobs.pad, label);
+    const { ratio } = placed;
+    if (ratio && (ratio.h > 1.7 || ratio.h < 0.5 || ratio.w > 2.2 || ratio.w < 0.4)) {
+      problems.push(`${label.key} is ${(ratio.w).toFixed(1)}x wide / ${(ratio.h).toFixed(1)}x tall compared with typical Persian proportions - check the crop or the label`);
+    }
+    drawn.push({ ch: label.ch, form: label.form, key: label.key, ...placed, source: blob.crop });
+  }
+  if (!drawn.length) { console.error('No glyphs to build. Check your labels.'); process.exit(1); }
+
+  const name = opt.name;
+  const base = opt.out ? opt.out.replace(/\.\w+$/, '') : path.join(dir, name.replace(/\s+/g, ''));
+  fs.mkdirSync(path.dirname(path.resolve(base)), { recursive: true });
+  const { ttf, placed } = buildFaTTF(name, withAliases(drawn));
+  const formats = opt.formats.split(',').map((s) => s.trim().toLowerCase());
+  const written = [];
+  if (formats.includes('ttf') || opt.out) { fs.writeFileSync(`${base}.ttf`, ttf); written.push(`${base}.ttf`); }
+  if (formats.includes('woff')) { fs.writeFileSync(`${base}.woff`, toWoff(ttf)); written.push(`${base}.woff`); }
+  if (formats.includes('woff2')) { fs.writeFileSync(`${base}.woff2`, await toWoff2(ttf)); written.push(`${base}.woff2`); }
+  if (formats.includes('css')) { fs.writeFileSync(`${base}.css`, fontFaceCSS(name, path.basename(base))); written.push(`${base}.css`); }
+
+  const manifest = {
+    lang: 'fa', name, unitsPerEm: 1000, smooth, weight,
+    glyphs: Object.fromEntries(drawn.map((g) => [g.key, { d: g.d, advance: g.advance, source: g.source, mode: g.mode }])),
+  };
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest));
+  await renderFaPreview(manifest, path.join(dir, 'preview.png'));
+  await renderFaGlyphSheet(manifest, path.join(dir, 'glyphs.png'));
+
+  console.log(`Built ${drawn.length} Persian glyphs (+${placed.length - drawn.length} aliases) → ${written.join(', ')}`);
+  console.log(`Preview: ${path.join(dir, 'preview.png')}  Glyph sheet: ${path.join(dir, 'glyphs.png')}`);
+  const modes = new Set(drawn.map((g) => g.mode));
+  if (modes.has('band')) console.log('Note: some glyphs were placed by typical proportions (no printed baseline). Use the printed worksheet for best joining.');
+  // what is missing, by letter
+  const missing = [];
+  for (const c of fa.CORE) for (const f of fa.formsOf(c)) if (!seen.has(`${c}/${f}`)) missing.push(`${c}/${f}`);
+  if (missing.length) console.log(`Forms not in this font yet (${missing.length}): ${missing.slice(0, 40).join(' ')}${missing.length > 40 ? ' …' : ''}`);
+  for (const p of problems) console.warn(`  ? ${p}`);
+  return { written, missing, problems };
+}
+
+module.exports = { buildFa, hasPersian };

@@ -1,0 +1,81 @@
+'use strict';
+// Printable Persian worksheet. Right-to-left grid; every cell shows its
+// letter form in Persian (light grey, erased by capture), the baseline, the
+// alef-height line, and join ticks marking where connecting strokes end.
+const fs = require('fs');
+const path = require('path');
+const PDFDocument = require('pdfkit');
+const { SHEET_FA: S, A4, perPage } = require('./cells');
+const fa = require('./persian');
+
+const GREY = '#c8c8c8';
+const FONT = path.join(__dirname, 'fonts', 'fa-guide-subset.ttf');
+
+const toFaDigits = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+
+// What to print as the reference glyph of a key.
+function guideGlyph(key) {
+  const [ch, form] = key.split('/');
+  const id = fa.glyphId(ch, form || 'isol');
+  return id ? String.fromCodePoint(id.cp) : ch;
+}
+
+function generateFaTemplate(out, { charset = 'persian' } = {}) {
+  const keys = fa.CHARSETS[charset];
+  if (!keys) throw new Error(`Unknown Persian charset "${charset}". Available: ${Object.keys(fa.CHARSETS).join(', ')}`);
+  const PER = perPage();
+  const doc = new PDFDocument({ size: 'A4', margin: 0 });
+  doc.registerFont('fa', FONT);
+  const stream = fs.createWriteStream(out);
+  doc.pipe(stream);
+  const gridW = A4.w - 2 * S.margin;
+  const gridH = A4.h - S.margin - (S.margin + S.header);
+  const cw = gridW / S.cols, ch = gridH / S.rows;
+  const pages = Math.ceil(keys.length / PER);
+
+  for (let page = 0; page < pages; page++) {
+    if (page) doc.addPage();
+    doc.font('fa').fontSize(15).fillColor('#999')
+      .text(`دست‌خط من - صفحه ${toFaDigits(page + 1)} از ${toFaDigits(pages)}`, S.margin, S.margin, { width: gridW, align: 'right', features: ['rlig'] });
+    // pdfkit has no bidi: keep every instruction to one short, non-wrapping line
+    const tips = [
+      'با خودکار تیره و ضخیم بنویسید؛ هر شکل در خانهٔ خودش.',
+      'حرف روی خط پایینِ توپر بنشیند و الف به خط بالا برسد.',
+      'کشیدگی اتصال را دقیقاً تا علامت کوچک کنار خانه ببرید.',
+      'از هر صفحه یک عکس مستقیم و روشن بگیرید.',
+    ];
+    doc.fontSize(8.5).fillColor('#aaa');
+    tips.forEach((t, n) => doc.text(t, S.margin, S.margin + 22 + n * 11, { width: gridW, align: 'right', lineBreak: false }));
+    keys.slice(page * PER, (page + 1) * PER).forEach((key, i) => {
+      const col = S.cols - 1 - (i % S.cols), row = Math.floor(i / S.cols);
+      const x = S.margin + col * cw, y = S.margin + S.header + row * ch;
+      const w = cw - 4, h = ch - 4;
+      const base = y + h * S.baseLine, top = y + h * S.topLine;
+      doc.rect(x, y, w, h).lineWidth(0.8).stroke(GREY);
+      doc.moveTo(x, base).lineTo(x + w, base).lineWidth(0.8).stroke(GREY);
+      doc.dash(2, { space: 3 });
+      doc.moveTo(x, top).lineTo(x + w, top).lineWidth(0.5).stroke(GREY);
+      doc.undash();
+      const [chr, form = 'isol'] = key.split('/');
+      const j = fa.joinsOf(chr, form);
+      // join ticks: connecting strokes must reach these, at the baseline
+      for (const [side, on] of [['right', j.right], ['left', j.left]]) {
+        if (!on) continue;
+        const tx = side === 'right' ? x + w - S.joinInset : x + S.joinInset;
+        doc.moveTo(tx, base - 7).lineTo(tx, base + 7).lineWidth(1.2).stroke(GREY);
+      }
+      doc.font('fa').fontSize(12).fillColor(GREY).text(guideGlyph(key), x + 4, y + 3, { width: w - 8, align: 'right', lineBreak: false });
+      if (fa.isLetter(chr) || fa.LAM_ALEF[chr]) {
+        doc.fontSize(7.5).text(fa.FORM_FA[form], x + 4, y + 3, { width: w - 8, align: 'left', lineBreak: false });
+      }
+    });
+  }
+  doc.end();
+  // sidecar map: cell order, for humans and for the skill
+  const map = ['Persian worksheet map (cells run right-to-left, top-to-bottom)'];
+  keys.forEach((k, i) => map.push(`p${Math.floor(i / PER) + 1} #${(i % PER) + 1} = ${k}`));
+  fs.writeFileSync(out.replace(/\.pdf$/i, '') + '-map.txt', map.join('\n') + '\n');
+  return new Promise((resolve, reject) => { stream.on('finish', () => resolve(out)); stream.on('error', reject); });
+}
+
+module.exports = { generateFaTemplate };

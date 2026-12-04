@@ -22,3 +22,4 @@ docs/
 .claude/settings.local.json
 /sample_font.png
 
+test/tmp-fa/

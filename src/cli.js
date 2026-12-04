@@ -7,7 +7,7 @@ const { parseArgs } = require('node:util');
 const USAGE = `draw-your-font - turn a photo of your handwriting into a real font
 
 Usage:
-  draw-your-font template [-o template.pdf] [--charset minimal|spanish]
+  draw-your-font template [-o template.pdf] [--charset minimal|spanish|persian|persian-full]
   draw-your-font segment <photo...> [-d workdir] [--delta N] [--cap N]
   draw-your-font build   [-d workdir] (--labels labels.json | --chars "ABC…" | --charset name)
                          [--name "My Handwriting"] [-o font.ttf] [--smooth 0..2]
@@ -15,6 +15,12 @@ Usage:
                          (negative weight needs the = form: --weight=-1)
   draw-your-font make    <photo...> (--chars "ABC…" | --charset name) [build options]
   draw-your-font preview [-d workdir] [--text "…"] [-o preview.png]
+
+Persian (فارسی): --charset persian prints a right-to-left worksheet with every
+letter form (isolated/initial/medial/final); capture is cell-addressed and the
+built font joins letters in any app. Labels are "ب" (isolated) or "ب/init|medi|fina".
+  draw-your-font template -o fa.pdf --charset persian
+  draw-your-font make page1.jpg … page5.jpg --charset persian --name "خط من"
 
 Typical flows:
   1. Freeform photo, you know the order you wrote in:
@@ -36,6 +42,7 @@ const OPTS = {
   labels: { type: 'string' },
   chars: { type: 'string' },
   charset: { type: 'string' },
+  lang: { type: 'string' },
   smooth: { type: 'string', default: '1' },
   weight: { type: 'string', default: '0' },
   formats: { type: 'string', default: 'ttf' },
@@ -61,6 +68,12 @@ async function main() {
   if (cmd === 'template') {
     const { generateTemplate } = require('./template');
     const out = opt.out || 'template.pdf';
+    if (isFaCharset(opt)) {
+      const { generateFaTemplate } = require('./template-fa');
+      await generateFaTemplate(out, { charset: opt.charset || 'persian' });
+      console.log(`Persian worksheet written to ${out} (+ ${out.replace(/\.pdf$/i, '')}-map.txt). Print it, write with a dark pen, photograph each page straight-on.`);
+      return;
+    }
     await generateTemplate(out, { charset: opt.charset || 'minimal' });
     console.log(`Template written to ${out}. Print it, write with a dark pen, photograph each page.`);
     return;
@@ -69,10 +82,18 @@ async function main() {
   if (cmd === 'segment' || cmd === 'make') {
     if (!positionals.length) fail('No photos given.');
     const { segment } = require('./segment');
-    const manifest = await segment(positionals, dir, {
-      delta: opt.delta ? Number(opt.delta) : undefined,
-      cap: opt.cap ? Number(opt.cap) : undefined,
-    });
+    const segOpts = { delta: opt.delta ? Number(opt.delta) : undefined, cap: opt.cap ? Number(opt.cap) : undefined };
+    let manifest;
+    if (isFaCharset(opt)) {
+      // printed Persian worksheet: capture by cell, labels come from the sheet
+      const { captureCells } = require('./cells');
+      const fa = require('./persian');
+      const keys = fa.CHARSETS[opt.charset || 'persian'];
+      manifest = await captureCells(positionals, dir, keys.map((k) => ({ label: k, name: k })), segOpts);
+      fs.writeFileSync(path.join(dir, 'blobs.json'), JSON.stringify(manifest, null, 2));
+    } else {
+      manifest = await segment(positionals, dir, segOpts);
+    }
     console.log(`Found ${manifest.blobs.length} glyph candidates across ${positionals.length} photo(s).`);
     console.log(`Crops: ${dir}/crops/  Contact sheet(s): ${dir}/contact-*.png  Data: ${dir}/blobs.json`);
     if (cmd === 'segment') return;
@@ -87,6 +108,11 @@ async function main() {
     const { renderPreview } = require('./preview');
     const manifest = readJSON(path.join(dir, 'manifest.json'), 'Run build first.');
     const out = opt.out || path.join(dir, 'preview.png');
+    if (manifest.lang === 'fa') {
+      await require('./preview-fa').renderFaPreview(manifest, out, { text: opt.text });
+      console.log(`Preview: ${out}`);
+      return;
+    }
     await renderPreview(manifest, out, { text: opt.text });
     console.log(`Preview: ${out}`);
     return;
@@ -103,7 +129,12 @@ async function build(dir, opt) {
   const { CHARSETS } = require('./charsets');
 
   const blobs = readJSON(path.join(dir, 'blobs.json'), 'Run segment (or make) first.');
+  const { hasPersian, buildFa } = require('./build-fa');
+  if (blobs.mode === 'cells-fa' || isFaCharset(opt) || opt.lang === 'fa') {
+    return buildFa(dir, opt, blobs, resolveFaLabels(blobs, opt));
+  }
   const labels = resolveLabels(blobs, opt, CHARSETS);
+  if (Object.values(labels).some(hasPersian)) return buildFa(dir, opt, blobs, labels);
 
   const smooth = Number(opt.smooth);
   const weight = Math.max(-2, Math.min(2, Number(opt.weight)));
@@ -172,6 +203,21 @@ async function build(dir, opt) {
   console.log(`Preview: ${path.join(dir, 'preview.png')}  Glyph sheet: ${path.join(dir, 'glyphs.png')}`);
   const missing = [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((c) => !seen.has(c));
   if (missing.length) console.log(`Letters not in this font yet: ${missing.join(' ')}`);
+}
+
+function isFaCharset(opt) {
+  return opt.lang === 'fa' || (opt.charset || '').startsWith('persian');
+}
+
+function resolveFaLabels(blobs, opt) {
+  if (opt.labels) return Object.fromEntries(Object.entries(readJSON(opt.labels, '')).filter(([, v]) => v));
+  if (blobs.labels) return blobs.labels; // printed worksheet
+  if (opt.chars) {
+    // freeform: space-separated label tokens in reading order, e.g. "ا ب ب/init"
+    const toks = opt.chars.trim().split(/\s+/);
+    return Object.fromEntries(blobs.blobs.slice(0, toks.length).map((b, i) => [b.id, toks[i]]));
+  }
+  fail('Persian build needs a worksheet capture, --labels labels.json, or --chars "ا ب/init …".');
 }
 
 function resolveLabels(blobs, opt, CHARSETS) {
