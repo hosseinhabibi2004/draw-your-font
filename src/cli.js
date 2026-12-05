@@ -74,6 +74,12 @@ async function main() {
   if (cmd === 'template') {
     const { generateTemplate } = require('./template');
     const out = opt.out || 'template.pdf';
+    if (opt.charset === 'persian-words') {
+      const { generateFaWordsTemplate } = require('./template-fa');
+      await generateFaWordsTemplate(out);
+      console.log(`Word sheet written to ${out} (+ map). Write each word naturally, photograph each page.`);
+      return;
+    }
     if (isFaCharset(opt)) {
       const { generateFaTemplate } = require('./template-fa');
       await generateFaTemplate(out, { charset: opt.charset || 'persian' });

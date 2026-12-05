@@ -140,4 +140,55 @@ function generateFaTemplate(out, { charset = 'persian' } = {}) {
   return new Promise((resolve, reject) => { stream.on('finish', () => resolve(out)); stream.on('error', reject); });
 }
 
-module.exports = { generateFaTemplate };
+
+// ---- Word sheet: whole words written naturally, used to check/calibrate the font -------------
+const WORDS_FA = [
+  'سلام', 'پنجشنبه', 'بیمه', 'خودت', 'باش', 'کتاب', 'گرم', 'دانشگاه', 'شکلات', 'بعضی',
+  'وقتها', 'گمان', 'نمی‌کنی', 'خوب', 'می‌شود', 'تولدت', 'مبارک', 'پاییز', 'آدم', 'چای',
+  'ماهی', 'خرداد', 'عشق', 'صبح', 'تهران', 'زندگی', 'همیشه', 'دوستت', 'دارم', 'ممنون',
+  'مهربان', 'خانه', 'شیرین', 'ژاله', 'فردا', 'طلوع', 'غروب', 'قلم',
+];
+const WORDS_EN = ['Hello', 'World', 'quick', 'brown', 'fox', 'jumps'];
+const WORDS_MIX = ['۱۴۰۵', '2026', 'سال ۱۴۰۵', 'Hello دنیا'];
+
+function generateFaWordsTemplate(out) {
+  const items = [...WORDS_FA, ...WORDS_MIX, ...WORDS_EN];
+  const ROWS = 12, COLS = 2, PERP = ROWS * COLS, M = 40, HEAD = 84, W = A4.w - 2 * M, CW = W / COLS, RH = (A4.h - 2 * M - HEAD) / ROWS;
+  const doc = new PDFDocument({ size: 'A4', margin: 0 });
+  doc.registerFont('fa', FONT);
+  const stream = fs.createWriteStream(out);
+  doc.pipe(stream);
+  const pages = Math.ceil(items.length / PERP);
+  for (let page = 0; page < pages; page++) {
+    if (page) doc.addPage();
+    doc.font('fa').fontSize(15).fillColor('#999');
+    rtlText(doc, `کلمه‌های من، صفحهٔ ${toFaDigits(page + 1)} از ${toFaDigits(pages)}`, M + W, M);
+    const tips = [
+      'هر کلمه را همان‌طور که همیشه می‌نویسید، پیوسته و با نقطه‌ها، در ردیف خودش بنویسید.',
+      'با خودکار یا مداد معمولی و در اندازهٔ همیشگی بنویسید؛ نیازی به زیبانویسی نیست.',
+      'خط پایین، خط نوشتن است؛ الف و لام تقریباً تا خط بالا برسند.',
+      'از هر صفحه یک عکس مستقیم و روشن بگیرید.',
+    ];
+    doc.fontSize(8).fillColor('#aaa');
+    tips.forEach((t, n) => rtlText(doc, t, M + W, M + 22 + n * 11));
+    items.slice(page * PERP, (page + 1) * PERP).forEach((word, i) => {
+      const col = COLS - 1 - (i % COLS), row = Math.floor(i / COLS);
+      const x = M + col * CW, w = CW - 4, y = M + HEAD + row * RH, h = RH - 4, base = y + h * 0.66, top = y + h * 0.26;
+      doc.rect(x, y, w, h).lineWidth(0.8).stroke(GREY);
+      doc.moveTo(x, base).lineTo(x + w, base).lineWidth(0.8).stroke(GREY);
+      doc.dash(2, { space: 3 });
+      doc.moveTo(x, top).lineTo(x + w, top).lineWidth(0.5).stroke(GREY);
+      doc.undash();
+      doc.font('fa').fontSize(8).fillColor(GREY);
+      if (/^[A-Za-z]/.test(word)) doc.text(word, x + w - 4 - doc.widthOfString(word), y + 3, { lineBreak: false });
+      else rtlText(doc, word, x + w - 4, y + 3);
+    });
+  }
+  doc.end();
+  const map = ['Persian word sheet map (one word per row, top to bottom)'];
+  items.forEach((w, i) => map.push(`p${Math.floor(i / PERP) + 1} #${(i % PERP) + 1} = ${w}`));
+  fs.writeFileSync(out.replace(/\.pdf$/i, '') + '-map.txt', map.join('\n') + '\n');
+  return new Promise((resolve, reject) => { stream.on('finish', () => resolve(out)); stream.on('error', reject); });
+}
+
+module.exports = { generateFaTemplate, generateFaWordsTemplate };
