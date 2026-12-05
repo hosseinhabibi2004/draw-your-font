@@ -46,8 +46,27 @@ function thin(img, w, h) { // Zhang-Suen
   return a;
 }
 
-async function skeletonOf(png) {
+async function skeletonOf(png, { blobs = false } = {}) {
   const { w, h, ink } = await load(png);
+  if (blobs) { // dots: one point per piece (thinning can erase tiny blobs)
+    const sk = new Uint8Array(w * h), seen = new Uint8Array(w * h); let area = 0; const comps = [];
+    for (let i = 0; i < w * h; i++) {
+      if (!ink[i] || seen[i]) continue;
+      const st = [i]; seen[i] = 1; let sx = 0, sy = 0, n = 0;
+      while (st.length) {
+        const j = st.pop(), x = j % w, y = (j / w) | 0; sx += x; sy += y; n++;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+          const k = Y * w + X; if (ink[k] && !seen[k]) { seen[k] = 1; st.push(k); }
+        }
+      }
+      comps.push([Math.round(sx / n), Math.round(sy / n), n]);
+    }
+    const big = Math.max(0, ...comps.map((c) => c[2]));
+    for (const [cx, cy, n] of comps) if (n >= 0.2 * big) { sk[cy * w + cx] = 1; area += n; }
+    let len = 0; for (const v of sk) len += v;
+    return { w, h, sk, area, len, thickness: len ? area / len : 0 };
+  }
   const sm = smooth(ink, w, h);
   let area = 0; for (const v of sm) area += v;
   const sk = thin(sm, w, h);
@@ -55,7 +74,29 @@ async function skeletonOf(png) {
   return { w, h, sk, area, len, thickness: len ? area / len : 0 };
 }
 
-async function restroke(S, r) {
+// closest distance between separate pieces (so neighbouring dots never merge)
+function minGap(S) {
+  const { w, h, sk } = S, lab = new Int32Array(w * h); const cs = [];
+  for (let i = 0; i < w * h; i++) {
+    if (!sk[i] || lab[i]) continue;
+    const id = cs.length + 1, st = [i]; lab[i] = id; let sx = 0, sy = 0, n = 0;
+    while (st.length) {
+      const j = st.pop(), x = j % w, y = (j / w) | 0; sx += x; sy += y; n++;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy;
+        if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+        const k = Y * w + X; if (sk[k] && !lab[k]) { lab[k] = id; st.push(k); }
+      }
+    }
+    cs.push([sx / n, sy / n]);
+  }
+  let m = Infinity;
+  for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) m = Math.min(m, Math.hypot(cs[a][0] - cs[b][0], cs[a][1] - cs[b][1]));
+  return m;
+}
+
+async function restroke(S, r, keepApart) {
+  if (keepApart) { const g = minGap(S); if (isFinite(g)) r = Math.min(r, 0.4 * g); }
   const { w, h, sk } = S;
   const out = Buffer.alloc(w * h, 255);
   const R = Math.max(1, r), ri = Math.ceil(R);

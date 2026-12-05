@@ -37,29 +37,33 @@ async function buildFa(dir, opt, blobs, labels) {
     ks.sort((a, b) => a - b);
     if (ks.length) {
       const m = ks[ks.length >> 1];
-      if (m < 0.85 || m > 1.2) kAlef = Math.max(0.3, Math.min(1.5, m));
+      if (opt.sizeToAlef && (m < 0.85 || m > 1.2)) kAlef = Math.max(0.3, Math.min(1.5, m));
     }
     if (kAlef !== 1) console.log('  Your alef/lam are ' + Math.round(kAlef * 100) + '% of the printed alef line: Persian letters are sized to your own alef.');
   }
   // One pen for every glyph: measure each glyph's stroke (font units) and pick the median.
   const skel = new Map();
   let penUnits = 0;
+  const pens = { lat: 0, per: 0 };
   if (!opt.keepPressure) {
     const lat = [], per = [];
     for (const b of blobs.blobs) {
       const l = fa.parseLabel(labels[b.id] || '');
       if (!l || l.error || !b.frame) continue;
       const small = l.dot || l.mark || l.ch === fa.MADDA;
-      const sk = await skeletonOf(fs.readFileSync(path.join(dir, b.crop)));
+      const sk = await skeletonOf(fs.readFileSync(path.join(dir, b.crop)), { blobs: !!l.dot });
       if (!sk.len) continue;
       const isL = fa.isLatinish(l.ch);
       const su = isL ? LATIN_CAP / b.frame.alefPx : ALEF / (b.frame.alefPx * kAlef);
-      skel.set(b.id, { sk, su });
+      skel.set(b.id, { sk, su, isL });
       if (!small && !/[.,:;!'"٫…،؛]/.test(l.ch)) (isL ? lat : per).push(sk.thickness * su);
     }
     const med = (a) => (a.sort((x, y) => x - y), a[a.length >> 1]);
-    penUnits = lat.length >= 5 ? med(lat) : per.length ? med(per) : 0;
-    if (penUnits) console.log('  One pen width for every glyph: ' + Math.round(penUnits) + ' units (pressure differences removed).');
+    // each script keeps the weight of the writer's own hand; inside a script every stroke is the same width
+    pens.lat = lat.length >= 5 ? med(lat) : 0;
+    pens.per = per.length >= 5 ? med(per) : 0;
+    penUnits = pens.lat || pens.per;
+    if (penUnits) console.log('  One pen width per script: Persian ' + Math.round(pens.per) + ', Latin ' + Math.round(pens.lat) + ' units (pressure differences removed).');
   }
   for (const blob of blobs.blobs) {
     const raw = labels[blob.id];
@@ -72,7 +76,7 @@ async function buildFa(dir, opt, blobs, labels) {
     if (seen.has(label.key)) { console.warn(`  ! duplicate ${label.key} (blob ${blob.id}) - keeping the first`); continue; }
     seen.add(label.key);
     let png = fs.readFileSync(path.join(dir, blob.crop));
-    if (penUnits && skel.has(blob.id)) { const e = skel.get(blob.id); const f = label.dot ? 0.65 : 0.5; png = await restroke(e.sk, penUnits / e.su * f); }
+    if (penUnits && skel.has(blob.id) && !label.dot) { const e = skel.get(blob.id); const f = label.dot ? 0.65 : 0.5; const pu = (e.isL ? pens.lat : pens.per) || penUnits; png = await restroke(e.sk, pu / e.su * f, !!label.dot); }
     let useBlob = blob;
     { const t = await trimConnectors(png, blob, blobs.pad, label); if (t.blob) useBlob = t.blob; if (t.cut) { png = t.png; trimmed++; } }
     if (kAlef !== 1 && !fa.isLatinish(label.ch) && useBlob.frame) useBlob = { ...useBlob, frame: { ...useBlob.frame, alefPx: useBlob.frame.alefPx * kAlef } };
