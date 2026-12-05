@@ -44,6 +44,13 @@ async function trimConnectors(png, blob, pad, label) {
     for (let x = from; x >= first && x <= last && flat(x, t0); x += step) n++;
     return n;
   };
+  // where the baseline-hugging ink starts/ends: raised strokes (the kaf slant) may overhang
+  const onBase = (x) => runs[x].some(([a, b]) => b >= base - 0.12 * al && a <= base + 0.10 * al);
+  const baseExt = (lo, hi) => {
+    let l = -1, r = -1;
+    for (let x = lo; x <= hi; x++) if (onBase(x)) { if (l < 0) l = x; r = x; }
+    return l < 0 ? [lo, hi] : [l, r];
+  };
   const width = last - first + 1;
   let cutL = 0, cutR = 0;
   const keep = Math.round(KEEP * al), lim = LIMIT * al;
@@ -63,7 +70,10 @@ async function trimConnectors(png, blob, pad, label) {
     if (sL > lim) cutL = sL - keep;
     if (sR > lim) cutR = sR - keep;
   }
-  if (cutL <= 0 && cutR <= 0) return { png, cut: 0 };
+  if (cutL <= 0 && cutR <= 0) {
+    const [l, r] = baseExt(first, last);
+    return { png, cut: 0, blob: { ...blob, joinX: { l, r } } };
+  }
   cutL = Math.max(0, cutL); cutR = Math.max(0, cutR);
   const x0 = first + cutL, x1 = last - cutR;
   let y0 = H, y1 = -1;
@@ -75,7 +85,8 @@ async function trimConnectors(png, blob, pad, label) {
   const out = await sharp(px, { raw: { width: cw, height: chh, channels: 1 } }).png().toBuffer();
   // keep the baseline reference valid for the shrunken crop
   const frame = { ...blob.frame, baselineRow: blob.frame.baselineRow - (y0 - pad) };
-  return { png: out, cut: cutL + cutR, blob: { ...blob, cropSize: { width: cw, height: chh }, frame } };
+  const [bl, br] = baseExt(x0, x1);
+  return { png: out, cut: cutL + cutR, blob: { ...blob, cropSize: { width: cw, height: chh }, frame, joinX: { l: bl - x0 + pad, r: br - x0 + pad } } };
 }
 
 module.exports = { trimConnectors };

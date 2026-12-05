@@ -33,7 +33,7 @@ async function buildFa(dir, opt, blobs, labels) {
     seen.add(label.key);
     let png = fs.readFileSync(path.join(dir, blob.crop));
     let useBlob = blob;
-    { const t = await trimConnectors(png, blob, blobs.pad, label); if (t.cut) { png = t.png; useBlob = t.blob; trimmed++; } }
+    { const t = await trimConnectors(png, blob, blobs.pad, label); if (t.blob) useBlob = t.blob; if (t.cut) { png = t.png; trimmed++; } }
     png = await adjustWeight(png, weight);
     const d = await trace(png, { smooth });
     if (!d) { console.warn(`  ! ${label.key} traced to nothing - skipped`); continue; }

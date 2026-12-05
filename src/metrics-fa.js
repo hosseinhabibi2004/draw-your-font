@@ -44,13 +44,17 @@ function placeFaGlyph(d, blob, pad, label) {
   const j = fa.joinsOf(ch, form);
   const lsb = j.left ? -OV : SB;
   const rsb = j.right ? -OV : SB;
-  let s, yShift, mode;
+  let s, yShift, mode, xl = pad, xr = blob.cropSize.width - pad;
   if (blob.frame) {
     mode = 'cell';
     // Latin cells: the printed top line is the cap height
     s = (fa.isLatinish(ch) ? LATIN_CAP : ALEF) / blob.frame.alefPx;
     yShift = 0;
-    var tf = (p) => p.translate(-pad, -blob.frame.baselineRow).scale(s, -s).translate(lsb, yShift);
+    // joining edges sit where the baseline ink starts/ends; raised strokes may overhang
+    const jx = blob.joinX;
+    xl = jx && j.left ? jx.l : pad;
+    xr = jx && j.right ? jx.r + 1 : blob.cropSize.width - pad;
+    var tf = (p) => p.translate(-xl, -blob.frame.baselineRow).scale(s, -s).translate(lsb, yShift);
   } else {
     mode = 'band';
     const [bot, top] = bandFor(ch, form);
@@ -64,7 +68,7 @@ function placeFaGlyph(d, blob, pad, label) {
     const ew = (e.xMax - e.xMin) * ALEF, eh = (e.yMax - e.yMin) * ALEF;
     ratio = { w: (inkW * s) / ew, h: (inkH * s) / eh };
   }
-  return { d: fixWinding(placed), advance: Math.round(lsb + inkW * s + rsb), mode, ratio };
+  return { d: fixWinding(placed), advance: Math.round(lsb + (xr - xl) * s + rsb), mode, ratio };
 }
 
 module.exports = { UPM, ALEF, ASCENT, DESCENT, SB, OV, placeFaGlyph };
