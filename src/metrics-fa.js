@@ -38,7 +38,7 @@ function bandFor(ch, form) {
  * @param {{ch:string, form:string}} label
  * @returns {{d:string, advance:number, mode:'cell'|'band', ratio:{w:number,h:number}|null}}
  */
-function placeFaGlyph(d, blob, pad, label) {
+function placeFaGlyph(d, blob, pad, label, xk = 1) {
   const { ch, form } = label;
   const inkW = blob.cropSize.width - 2 * pad, inkH = blob.cropSize.height - 2 * pad;
   const j = fa.joinsOf(ch, form);
@@ -65,7 +65,7 @@ function placeFaGlyph(d, blob, pad, label) {
     const jx = blob.joinX;
     xl = jx && j.left ? jx.l : pad;
     xr = jx && j.right ? jx.r + 1 : blob.cropSize.width - pad;
-    var tf = (p) => p.translate(-xl, -blob.frame.baselineRow).scale(s, -s).translate(lsb, yShift);
+    var tf = (p) => p.translate(-xl, -blob.frame.baselineRow).scale(s * xk, -s).translate(lsb, yShift);
   } else {
     mode = 'band';
     const [bot, top] = bandFor(ch, form);
@@ -77,9 +77,9 @@ function placeFaGlyph(d, blob, pad, label) {
   let ratio = null;
   if (e) {
     const ew = (e.xMax - e.xMin) * ALEF, eh = (e.yMax - e.yMin) * ALEF;
-    ratio = { w: (inkW * s) / ew, h: (inkH * s) / eh };
+    ratio = { w: (inkW * s * xk) / ew, h: (inkH * s) / eh };
   }
-  return { d: fixWinding(placed), advance: Math.round(lsb + (xr - xl) * s + rsb), mode, ratio };
+  return { d: fixWinding(placed), advance: Math.round(lsb + (xr - xl) * s * xk + rsb), mode, ratio };
 }
 
 module.exports = { UPM, ALEF, LATIN_CAP, ASCENT, DESCENT, SB, OV, placeFaGlyph };

@@ -83,7 +83,7 @@ async function buildFa(dir, opt, blobs, labels) {
     png = await adjustWeight(png, weight);
     const d = await trace(png, { smooth });
     if (!d) { console.warn(`  ! ${label.key} traced to nothing - skipped`); continue; }
-    const placed = placeFaGlyph(d, useBlob, blobs.pad, label);
+    const placed = placeFaGlyph(d, useBlob, blobs.pad, label, fa.isLatinish(label.ch) ? 1 : (Number(opt.xscale) || 1));
     const { ratio } = placed;
     if (ratio && (ratio.h > 1.7 || ratio.h < 0.5 || ratio.w > 2.2 || ratio.w < 0.4)) {
       problems.push(`${label.key} is ${(ratio.w).toFixed(1)}x wide / ${(ratio.h).toFixed(1)}x tall compared with typical Persian proportions - check the crop or the label`);

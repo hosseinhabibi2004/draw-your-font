@@ -50,6 +50,7 @@ const OPTS = {
   charset: { type: 'string' },
   lang: { type: 'string' },
   smooth: { type: 'string', default: '1' },
+  xscale: { type: 'string', default: '' },
   weight: { type: 'string', default: '0' },
   formats: { type: 'string', default: 'ttf' },
   text: { type: 'string' },
