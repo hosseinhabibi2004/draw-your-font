@@ -8,6 +8,7 @@ const { placeFaGlyph } = require('./metrics-fa');
 const { buildFaTTF, withAliases } = require('./assemble-fa');
 const { derive, markGlyphs } = require('./derive-fa');
 const { trace, adjustWeight } = require('./trace');
+const { trimConnectors } = require('./trim-fa');
 const { toWoff, toWoff2, fontFaceCSS } = require('./assemble');
 const { renderFaPreview, renderFaGlyphSheet } = require('./preview-fa');
 
@@ -19,6 +20,7 @@ async function buildFa(dir, opt, blobs, labels) {
   const drawn = [];
   const seen = new Set();
   const problems = [];
+  let trimmed = 0;
   for (const blob of blobs.blobs) {
     const raw = labels[blob.id];
     if (!raw) continue;
@@ -30,16 +32,19 @@ async function buildFa(dir, opt, blobs, labels) {
     if (seen.has(label.key)) { console.warn(`  ! duplicate ${label.key} (blob ${blob.id}) - keeping the first`); continue; }
     seen.add(label.key);
     let png = fs.readFileSync(path.join(dir, blob.crop));
+    let useBlob = blob;
+    { const t = await trimConnectors(png, blob, blobs.pad, label); if (t.cut) { png = t.png; useBlob = t.blob; trimmed++; } }
     png = await adjustWeight(png, weight);
     const d = await trace(png, { smooth });
     if (!d) { console.warn(`  ! ${label.key} traced to nothing - skipped`); continue; }
-    const placed = placeFaGlyph(d, blob, blobs.pad, label);
+    const placed = placeFaGlyph(d, useBlob, blobs.pad, label);
     const { ratio } = placed;
     if (ratio && (ratio.h > 1.7 || ratio.h < 0.5 || ratio.w > 2.2 || ratio.w < 0.4)) {
       problems.push(`${label.key} is ${(ratio.w).toFixed(1)}x wide / ${(ratio.h).toFixed(1)}x tall compared with typical Persian proportions - check the crop or the label`);
     }
     drawn.push({ ch: label.ch, form: label.form, key: label.key, internal: !!(label.skel || label.dot || label.mark), ...placed, source: blob.crop });
   }
+  if (trimmed) console.log('  Trimmed stretched connecting strokes on ' + trimmed + ' forms (kept a short standard connector).');
   if (!drawn.length) { console.error('No glyphs to build. Check your labels.'); process.exit(1); }
 
   // compose everything that was not drawn (dotted letters, hamza letters, ، ؛ ؟ …)
