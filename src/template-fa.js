@@ -151,8 +151,9 @@ const WORDS_FA = [
 const WORDS_EN = ['Hello', 'World', 'quick', 'brown', 'fox', 'jumps'];
 const WORDS_MIX = ['۱۴۰۵', '2026', 'سال ۱۴۰۵', 'Hello دنیا'];
 
+const WORD_ITEMS = [...WORDS_FA, ...WORDS_MIX, ...WORDS_EN];
 function generateFaWordsTemplate(out) {
-  const items = [...WORDS_FA, ...WORDS_MIX, ...WORDS_EN];
+  const items = WORD_ITEMS;
   const ROWS = 12, COLS = 2, PERP = ROWS * COLS, M = 40, HEAD = 84, W = A4.w - 2 * M, CW = W / COLS, RH = (A4.h - 2 * M - HEAD) / ROWS;
   const doc = new PDFDocument({ size: 'A4', margin: 0 });
   doc.registerFont('fa', FONT);
@@ -191,4 +192,4 @@ function generateFaWordsTemplate(out) {
   return new Promise((resolve, reject) => { stream.on('finish', () => resolve(out)); stream.on('error', reject); });
 }
 
-module.exports = { generateFaTemplate, generateFaWordsTemplate };
+module.exports = { generateFaTemplate, generateFaWordsTemplate, WORD_ITEMS };

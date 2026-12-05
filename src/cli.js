@@ -51,6 +51,7 @@ const OPTS = {
   lang: { type: 'string' },
   smooth: { type: 'string', default: '1' },
   xscale: { type: 'string', default: '' },
+  words: { type: 'string', default: '' }, // EXPERIMENTAL: cut handwritten words into letters (poor quality on real handwriting so far)
   weight: { type: 'string', default: '0' },
   formats: { type: 'string', default: 'ttf' },
   text: { type: 'string' },

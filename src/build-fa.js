@@ -17,6 +17,28 @@ const { renderFaPreview, renderFaGlyphSheet } = require('./preview-fa');
 const hasPersian = (s) => /[؀-ۿ‌]/.test(s || '');
 
 async function buildFa(dir, opt, blobs, labels) {
+  if (opt.words) {
+    // Whole-word handwriting is the main source: letters cut from the natural flow come first,
+    // the single-letter cells fill in whatever the words did not cover (rescaled to match).
+    const { captureWords } = require('./words-fa');
+    const photos = String(opt.words).split(',').map((x) => x.trim()).filter(Boolean);
+    const W = await captureWords(photos, dir);
+    console.log(`  Words: cut ${W.wordsUsed} handwritten words into ${W.blobs.length} letter forms (${W.wordsFailed} words could not be cut and were skipped).`);
+    const wordH = {};
+    for (const b of W.blobs) wordH[W.labels[b.id]] = b.frame.baselineRow - blobs.pad;
+    const ratios = [];
+    for (const b of blobs.blobs) {
+      const l = labels[b.id];
+      if (b.frame && l && wordH[l] && b.frame.baselineRow - blobs.pad > 4) ratios.push(wordH[l] / (b.frame.baselineRow - blobs.pad));
+    }
+    ratios.sort((a, c) => a - c);
+    const kc = ratios.length ? ratios[ratios.length >> 1] : 1;
+    console.log(`  Single-letter cells are ${Math.round(kc * 100)}% of the size you write in words: cell shapes are rescaled to match.`);
+    const cells = blobs.blobs.map((b) => (b.frame ? { ...b, frame: { ...b.frame, alefPx: W.alefPx / kc } } : b));
+    blobs = { ...blobs, blobs: [...W.blobs, ...cells] };
+    labels = { ...labels, ...W.labels };
+    opt = { ...opt, xscale: opt.xscale || '1' };
+  }
   const smooth = Number(opt.smooth);
   const weight = Math.max(-2, Math.min(2, Number(opt.weight)));
   const drawn = [];
