@@ -51,6 +51,16 @@ async function trimConnectors(png, blob, pad, label) {
     for (let x = lo; x <= hi; x++) if (onBase(x)) { if (l < 0) l = x; r = x; }
     return l < 0 ? [lo, hi] : [l, r];
   };
+  // vertical centre of the baseline stroke at a join edge (px, crop rows)
+  const joinY = (xc, step) => {
+    const ys = [];
+    for (let k = 0; k < 4; k++) {
+      for (const [a, b] of (runs[xc + step * k] || [])) {
+        if (b >= base - 0.12 * al && a <= base + 0.10 * al) ys.push((a + b) / 2);
+      }
+    }
+    return ys.length ? ys.reduce((u, v) => u + v, 0) / ys.length : null;
+  };
   const width = last - first + 1;
   let cutL = 0, cutR = 0;
   const keep = Math.round(KEEP * al), lim = LIMIT * al;
@@ -72,7 +82,7 @@ async function trimConnectors(png, blob, pad, label) {
   }
   if (cutL <= 0 && cutR <= 0) {
     const [l, r] = baseExt(first, last);
-    return { png, cut: 0, blob: { ...blob, joinX: { l, r } } };
+    return { png, cut: 0, blob: { ...blob, joinX: { l, r }, joinY: { l: joinY(l, 1), r: joinY(r, -1) } } };
   }
   cutL = Math.max(0, cutL); cutR = Math.max(0, cutR);
   const x0 = first + cutL, x1 = last - cutR;
@@ -86,7 +96,7 @@ async function trimConnectors(png, blob, pad, label) {
   // keep the baseline reference valid for the shrunken crop
   const frame = { ...blob.frame, baselineRow: blob.frame.baselineRow - (y0 - pad) };
   const [bl, br] = baseExt(x0, x1);
-  return { png: out, cut: cutL + cutR, blob: { ...blob, cropSize: { width: cw, height: chh }, frame, joinX: { l: bl - x0 + pad, r: br - x0 + pad } } };
+  return { png: out, cut: cutL + cutR, blob: { ...blob, cropSize: { width: cw, height: chh }, frame, joinX: { l: bl - x0 + pad, r: br - x0 + pad }, joinY: { l: joinY(bl, 1) === null ? null : joinY(bl, 1) - y0 + pad, r: joinY(br, -1) === null ? null : joinY(br, -1) - y0 + pad } } };
 }
 
 module.exports = { trimConnectors };

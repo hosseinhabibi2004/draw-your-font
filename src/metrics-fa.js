@@ -50,6 +50,17 @@ function placeFaGlyph(d, blob, pad, label) {
     // Latin cells: the printed top line is the cap height
     s = (fa.isLatinish(ch) ? LATIN_CAP : ALEF) / blob.frame.alefPx;
     yShift = 0;
+    // put the connecting stroke exactly on the baseline so every join meets
+    const jy = blob.joinY;
+    if (jy && !fa.isLatinish(ch)) {
+      const ys = [];
+      if (j.left && jy.l != null) ys.push(jy.l);
+      if (j.right && jy.r != null) ys.push(jy.r);
+      if (ys.length) {
+        const off = ys.reduce((u, v) => u + v, 0) / ys.length - blob.frame.baselineRow;
+        if (Math.abs(off) < 0.2 * blob.frame.alefPx) yShift = off * s;
+      }
+    }
     // joining edges sit where the baseline ink starts/ends; raised strokes may overhang
     const jx = blob.joinX;
     xl = jx && j.left ? jx.l : pad;
