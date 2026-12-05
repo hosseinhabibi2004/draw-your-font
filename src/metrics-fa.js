@@ -82,4 +82,4 @@ function placeFaGlyph(d, blob, pad, label) {
   return { d: fixWinding(placed), advance: Math.round(lsb + (xr - xl) * s + rsb), mode, ratio };
 }
 
-module.exports = { UPM, ALEF, ASCENT, DESCENT, SB, OV, placeFaGlyph };
+module.exports = { UPM, ALEF, LATIN_CAP, ASCENT, DESCENT, SB, OV, placeFaGlyph };
