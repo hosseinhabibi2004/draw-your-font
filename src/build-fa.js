@@ -21,6 +21,24 @@ async function buildFa(dir, opt, blobs, labels) {
   const seen = new Set();
   const problems = [];
   let trimmed = 0;
+  // Size: Persian letters are all sized against the writer's OWN alef/lam height,
+  // not the printed line (people write smaller or taller than the guide).
+  let kAlef = 1;
+  {
+    const ks = [];
+    for (const b of blobs.blobs) {
+      const l = fa.parseLabel(labels[b.id] || '');
+      if (!l || l.error || !b.frame) continue;
+      const tall = (l.ch === 'ا' && (l.form === 'isol' || l.form === 'fina')) || (l.ch === 'ل' && (l.form === 'init' || l.form === 'medi'));
+      if (tall) ks.push((b.frame.baselineRow - blobs.pad) / b.frame.alefPx);
+    }
+    ks.sort((a, b) => a - b);
+    if (ks.length) {
+      const m = ks[ks.length >> 1];
+      if (m < 0.85 || m > 1.2) kAlef = Math.max(0.3, Math.min(1.5, m));
+    }
+    if (kAlef !== 1) console.log('  Your alef/lam are ' + Math.round(kAlef * 100) + '% of the printed alef line: Persian letters are sized to your own alef.');
+  }
   for (const blob of blobs.blobs) {
     const raw = labels[blob.id];
     if (!raw) continue;
@@ -34,6 +52,7 @@ async function buildFa(dir, opt, blobs, labels) {
     let png = fs.readFileSync(path.join(dir, blob.crop));
     let useBlob = blob;
     { const t = await trimConnectors(png, blob, blobs.pad, label); if (t.blob) useBlob = t.blob; if (t.cut) { png = t.png; trimmed++; } }
+    if (kAlef !== 1 && !fa.isLatinish(label.ch) && useBlob.frame) useBlob = { ...useBlob, frame: { ...useBlob.frame, alefPx: useBlob.frame.alefPx * kAlef } };
     png = await adjustWeight(png, weight);
     const d = await trace(png, { smooth });
     if (!d) { console.warn(`  ! ${label.key} traced to nothing - skipped`); continue; }
