@@ -71,7 +71,7 @@ async function skeletonOf(png, { blobs = false } = {}) {
   let area = 0; for (const v of sm) area += v;
   const sk = thin(sm, w, h);
   let len = 0; for (const v of sk) len += v;
-  return { w, h, sk, area, len, thickness: len ? area / len : 0 };
+  return { w, h, sk, area, len, thickness: len ? area / len : 0, ink: sm };
 }
 
 // closest distance between separate pieces (so neighbouring dots never merge)
@@ -100,6 +100,21 @@ async function restroke(S, r, keepApart) {
   const { w, h, sk } = S;
   const out = Buffer.alloc(w * h, 255);
   const R = Math.max(1, r), ri = Math.ceil(R);
+  // solid heads (the closed loop of و, ه, م...) are thicker than the pen: keep them as written
+  if (S.ink && !keepApart) {
+    const ro = Math.max(2, Math.round(1.35 * R)), disk = [];
+    for (let dy = -ro; dy <= ro; dy++) for (let dx = -ro; dx <= ro; dx++) if (dx * dx + dy * dy <= ro * ro) disk.push([dx, dy]);
+    const er = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let ok = 1;
+      for (const [dx, dy] of disk) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h || !S.ink[Y * w + X]) { ok = 0; break; } }
+      er[y * w + x] = ok;
+    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!er[y * w + x]) continue;
+      for (const [dx, dy] of disk) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) out[Y * w + X] = 0; }
+    }
+  }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (!sk[y * w + x]) continue;
     for (let dy = -ri; dy <= ri; dy++) for (let dx = -ri; dx <= ri; dx++) {
